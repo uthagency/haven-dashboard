@@ -1,0 +1,745 @@
+@import "tailwindcss";
+
+:root {
+  --grad: linear-gradient(135deg, #e3fbb0 0%, #8ef0d6 45%, #3cc4b4 100%);
+  --m1: #e3fbb0;
+  --m2: #7ee8d0;
+  --m3: #3cc4b4;
+  --win-glass: rgba(86, 90, 82, 0.38);
+  --card-bg: rgba(255, 255, 255, 0.075);
+  --card-border: rgba(255, 255, 255, 0.14);
+  --text: #ffffff;
+  --muted: rgba(255, 255, 255, 0.62);
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease: cubic-bezier(0.65, 0, 0.35, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+html {
+  font-size: min(calc(100vw / 144), calc(100vh / 81));
+  font-family: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: var(--text);
+  background: #141410;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+  user-select: none;
+  background: #141410;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Spatial Glass Material */
+.glass {
+  background: var(--win-glass);
+  backdrop-filter: blur(28px) saturate(1.35);
+  -webkit-backdrop-filter: blur(28px) saturate(1.35);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 3rem 8rem -3rem rgba(30, 28, 20, 0.45);
+}
+
+.glass-pill {
+  background: rgba(86, 90, 82, 0.44);
+  backdrop-filter: blur(28px) saturate(1.35);
+  -webkit-backdrop-filter: blur(28px) saturate(1.35);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 2rem 5rem -2rem rgba(20, 18, 12, 0.48);
+}
+
+.inner-card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Focus ring for keyboard accessibility */
+button:focus-visible,
+[role="slider"]:focus-visible,
+[role="tab"]:focus-visible {
+  outline: 2px solid #8ef0d6;
+  outline-offset: 2px;
+}
+
+/* Room backdrop layers */
+#room {
+  position: fixed;
+  inset: -3%;
+  z-index: 0;
+  overflow: hidden;
+  will-change: transform, filter;
+  transform-origin: center center;
+}
+
+#room.intro-anim {
+  animation: roomUnblur 1.5s var(--out) both;
+}
+
+@keyframes roomUnblur {
+  0% {
+    filter: blur(18px) brightness(0.92);
+  }
+  100% {
+    filter: blur(0px) brightness(1);
+  }
+}
+
+.room-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 85% 80% at 50% 50%,
+    transparent 45%,
+    rgba(20, 18, 12, 0.34) 100%
+  );
+}
+
+.room-sunglow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    40% 50% at 18% 30%,
+    rgba(255, 236, 190, 0.35),
+    transparent 70%
+  );
+  mix-blend-mode: soft-light;
+}
+
+.room-dim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: #1b1a14;
+}
+
+/* Stage & 3D perspective */
+.haven-stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  z-index: 10;
+  perspective: 1600px;
+  transform-style: preserve-3d;
+}
+
+.haven-parallax-layer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+/* Desktop absolute positions (1440x810 reference = 1rem = 10px) */
+.haven-tabbar {
+  position: absolute;
+  top: 3.2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 6rem;
+  padding: 0.6rem;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  z-index: 30;
+}
+
+.haven-tabbar.intro-anim {
+  animation: tabBarDrop 1s var(--out) 0.15s both;
+}
+
+@keyframes tabBarDrop {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-2.4rem) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+.haven-rail {
+  position: absolute;
+  left: 11.4rem;
+  top: 27.4rem;
+  width: 6.4rem;
+  padding: 0.8rem;
+  border-radius: 9999px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+  z-index: 30;
+}
+
+.haven-rail.intro-anim {
+  animation: railSlideIn 0.9s var(--out) 0.25s both;
+}
+
+@keyframes railSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-3rem) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.haven-rail.intro-anim .rail-btn {
+  animation: railBtnPop 0.65s var(--spring) backwards;
+}
+
+.haven-rail.intro-anim .rail-btn:nth-child(1) { animation-delay: 0.35s; }
+.haven-rail.intro-anim .rail-btn:nth-child(2) { animation-delay: 0.42s; }
+.haven-rail.intro-anim .rail-btn:nth-child(3) { animation-delay: 0.49s; }
+.haven-rail.intro-anim .rail-btn:nth-child(4) { animation-delay: 0.56s; }
+.haven-rail.intro-anim .rail-btn:nth-child(5) { animation-delay: 0.63s; }
+
+@keyframes railBtnPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.haven-window {
+  position: absolute;
+  left: 20.4rem;
+  top: 11.2rem;
+  width: 111.8rem;
+  height: 63.4rem;
+  border-radius: 4.2rem;
+  z-index: 20;
+}
+
+.haven-window.intro-anim {
+  animation: windowFlyIn 1.4s var(--out) both;
+}
+
+@keyframes windowFlyIn {
+  0% {
+    opacity: 0;
+    transform: translateZ(-260px) translateY(6rem) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translateZ(0) translateY(0) scale(1);
+  }
+}
+
+/* Card coordinates */
+.card-camera {
+  position: absolute;
+  left: 2.2rem;
+  top: 1.8rem;
+  width: 53.6rem;
+  height: 27rem;
+  border-radius: 2.8rem;
+  z-index: 15;
+  transition:
+    left 0.8s var(--ease),
+    top 0.8s var(--ease),
+    width 0.8s var(--ease),
+    height 0.8s var(--ease),
+    border-radius 0.8s var(--ease),
+    box-shadow 0.8s var(--ease);
+}
+
+.card-camera.is-expanded {
+  left: 1.8rem;
+  top: 1.8rem;
+  width: 108.2rem;
+  height: 59.8rem;
+  border-radius: 3rem;
+  z-index: 40;
+  box-shadow: 0 3rem 7rem rgba(14, 15, 12, 0.55);
+}
+
+.card-dial {
+  position: absolute;
+  left: 57.8rem;
+  top: 1.8rem;
+  width: 51.8rem;
+  height: 40.2rem;
+  border-radius: 2.8rem;
+}
+
+.card-scene {
+  position: absolute;
+  left: 2.2rem;
+  top: 30.6rem;
+  width: 26.2rem;
+  height: 7rem;
+  border-radius: 9999px;
+}
+
+.card-vacuum {
+  position: absolute;
+  left: 2.2rem;
+  top: 39.4rem;
+  width: 26.2rem;
+  height: 22.2rem;
+  border-radius: 2.8rem;
+}
+
+.card-lights {
+  position: absolute;
+  left: 30.2rem;
+  top: 30.6rem;
+  width: 25.6rem;
+  height: 22.4rem;
+  border-radius: 2.8rem;
+}
+
+.card-brightness {
+  position: absolute;
+  left: 30.2rem;
+  top: 54.8rem;
+  width: 25.6rem;
+  height: 7rem;
+  border-radius: 9999px;
+}
+
+.card-music {
+  position: absolute;
+  left: 57.8rem;
+  top: 43.6rem;
+  width: 51.8rem;
+  height: 18.2rem;
+  border-radius: 2.8rem;
+}
+
+/* Staggered card reveal on intro */
+.intro-anim .card-slot {
+  animation: cardReveal 0.85s var(--out) backwards;
+}
+.intro-anim .card-camera { animation-delay: 0.25s; }
+.intro-anim .card-dial { animation-delay: 0.32s; }
+.intro-anim .card-scene { animation-delay: 0.39s; }
+.intro-anim .card-lights { animation-delay: 0.44s; }
+.intro-anim .card-vacuum { animation-delay: 0.49s; }
+.intro-anim .card-brightness { animation-delay: 0.54s; }
+.intro-anim .card-music { animation-delay: 0.59s; }
+
+@keyframes cardReveal {
+  0% {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translateY(2.2rem) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Room switch dip & title roll */
+.room-dipping .card-slot {
+  animation: cardDip 0.45s var(--out);
+}
+
+@keyframes cardDip {
+  0% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  38% {
+    transform: translateY(0.6rem) scale(0.985);
+    opacity: 0.82;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.title-roll {
+  animation: titleRollIn 0.48s var(--out) both;
+}
+
+@keyframes titleRollIn {
+  0% {
+    opacity: 0;
+    transform: translateY(0.8rem);
+    filter: blur(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0px);
+  }
+}
+
+/* CRT scanlines overlay */
+.crt-scanlines {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.08) 0px,
+    rgba(255, 255, 255, 0.08) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  mix-blend-mode: overlay;
+}
+
+/* Camera room switch dark curtain wipe */
+.cam-curtain {
+  animation: camWipe 0.72s var(--ease) forwards;
+}
+
+@keyframes camWipe {
+  0% {
+    clip-path: inset(0 0 100% 0);
+  }
+  42% {
+    clip-path: inset(0 0 0% 0);
+  }
+  58% {
+    clip-path: inset(0 0 0% 0);
+  }
+  100% {
+    clip-path: inset(100% 0 0 0);
+  }
+}
+
+/* Ken Burns zoom for still room feeds */
+.ken-burns {
+  animation: kenBurnsZoom 18s ease-in-out infinite alternate;
+}
+
+@keyframes kenBurnsZoom {
+  0% {
+    transform: scale(1) translate(0%, 0%);
+  }
+  100% {
+    transform: scale(1.12) translate(-2%, -1.5%);
+  }
+}
+
+/* Live pulsing mint dot */
+.live-dot {
+  animation: livePulse 1.8s ease-in-out infinite;
+}
+
+@keyframes livePulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(126, 232, 208, 0.7);
+  }
+  50% {
+    opacity: 0.7;
+    transform: scale(1.15);
+    box-shadow: 0 0 0 5px rgba(126, 232, 208, 0);
+  }
+}
+
+/* Scene sun spin & click ripple */
+.sun-spinning {
+  animation: sunSpin 2.4s var(--out);
+}
+
+@keyframes sunSpin {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  20% {
+    transform: rotate(90deg) scale(1.12);
+  }
+  100% {
+    transform: rotate(540deg) scale(1);
+  }
+}
+
+.scene-ripple {
+  animation: sceneRippleAnim 0.85s var(--out) forwards;
+}
+
+@keyframes sceneRippleAnim {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(3.5);
+    opacity: 0;
+  }
+}
+
+/* Appliance active icon spin */
+.icon-spin-slow {
+  animation: spinSlow 2.2s linear infinite;
+}
+
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Music 3-bar equalizer */
+.eq-bar {
+  transform-origin: bottom center;
+  animation: eqDance 0.9s ease-in-out infinite alternate;
+}
+.eq-bar-1 { animation-delay: 0s; }
+.eq-bar-2 { animation-delay: 0.22s; }
+.eq-bar-3 { animation-delay: 0.45s; }
+
+.eq-paused .eq-bar {
+  animation-play-state: paused;
+  transform: scaleY(0.38);
+}
+
+@keyframes eqDance {
+  0% {
+    transform: scaleY(0.3);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+/* Album art clip-path wipe */
+.art-wipe {
+  animation: artWipeIn 0.65s var(--out) both;
+}
+
+@keyframes artWipeIn {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    transform: scale(1.06);
+  }
+  100% {
+    clip-path: inset(0 0% 0 0);
+    transform: scale(1);
+  }
+}
+
+/* Icon rail tooltip */
+.rail-tooltip {
+  opacity: 0;
+  transform: translateX(-0.6rem) scale(0.95);
+  pointer-events: none;
+  transition: opacity 0.2s var(--out), transform 0.25s var(--out);
+}
+
+.rail-item:hover .rail-tooltip,
+.rail-item:focus-within .rail-tooltip {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+}
+
+/* Hide scrollbars for mobile horizontal tab bar */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* =========================================================
+   RESPONSIVE <= 900px
+   ========================================================= */
+@media (max-width: 900px) {
+  html {
+    font-size: clamp(9.5px, 2.4vw, 10.5px);
+  }
+
+  body {
+    height: auto;
+    min-height: 100vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .haven-stage {
+    height: auto;
+    min-height: 100vh;
+    perspective: none;
+    padding: 1.4rem 1.4rem 7rem;
+    box-sizing: border-box;
+  }
+
+  .haven-parallax-layer {
+    transform: none !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.4rem;
+    height: auto;
+  }
+
+  .haven-tabbar {
+    position: relative;
+    top: auto;
+    left: auto;
+    transform: none !important;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    justify-content: flex-start;
+    height: 5.8rem;
+    animation: none !important;
+  }
+
+  .haven-rail {
+    display: none;
+  }
+
+  .haven-window {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    border-radius: 3rem;
+    padding: 1.4rem;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.2rem;
+    animation: none !important;
+  }
+
+  .card-camera,
+  .card-dial,
+  .card-scene,
+  .card-vacuum,
+  .card-lights,
+  .card-brightness,
+  .card-music {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    height: auto;
+  }
+
+  .card-camera {
+    order: 1;
+    grid-column: 1 / -1;
+    aspect-ratio: 16 / 9;
+    border-radius: 2.2rem;
+  }
+
+  .card-camera.is-expanded {
+    order: 1;
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    border-radius: 2.2rem;
+  }
+
+  .card-dial {
+    order: 2;
+    grid-column: 1 / -1;
+    min-height: 37rem;
+    border-radius: 2.2rem;
+  }
+
+  .card-scene {
+    order: 3;
+    grid-column: span 1;
+    min-height: 6.8rem;
+  }
+
+  .card-brightness {
+    order: 4;
+    grid-column: span 1;
+    min-height: 6.8rem;
+  }
+
+  .card-vacuum {
+    order: 5;
+    grid-column: span 1;
+    min-height: 19rem;
+    border-radius: 2.2rem;
+  }
+
+  .card-lights {
+    order: 6;
+    grid-column: span 1;
+    min-height: 19rem;
+    border-radius: 2.2rem;
+  }
+
+  .card-music {
+    order: 7;
+    grid-column: 1 / -1;
+    min-height: 17rem;
+    border-radius: 2.2rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .card-scene,
+  .card-brightness {
+    grid-column: 1 / -1;
+  }
+
+  .card-vacuum,
+  .card-lights {
+    padding: 1.5rem;
+    min-height: 17.5rem;
+  }
+
+  .card-vacuum .appliance-badge {
+    width: 3.8rem;
+    height: 3.8rem;
+  }
+
+  .mobile-card-title {
+    font-size: 1.55rem;
+    line-height: 1.2;
+  }
+
+  .card-music {
+    padding: 1.4rem;
+    gap: 1.4rem;
+  }
+
+  .card-music .music-art-box {
+    width: 10.6rem;
+    height: 10.6rem;
+    border-radius: 1.6rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
