@@ -170,3 +170,64 @@ export const CheckIcon: React.FC<IconProps> = ({ className = 'w-[1.4rem] h-[1.4r
     <path d="m5.5 12.5 4.2 4.2 8.8-9.2" />
   </svg>
 );
+
+export const CloudSunIcon: React.FC<IconProps> = ({ className = 'w-[2rem] h-[2rem]' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M12 2.5v1.8M5.2 5.2l1.3 1.3M18.8 5.2l-1.3 1.3M3.5 11.5h1.8" />
+    <path d="M8.5 11.5a3.5 3.5 0 0 1 6.6-1.5" />
+    <path d="M7.5 19.5h9a3.5 3.5 0 0 0 .4-6.98 4.8 4.8 0 0 0-9.2-1.1A3.2 3.2 0 0 0 7.5 19.5Z" />
+  </svg>
+);
+
+export const CloudIcon: React.FC<IconProps> = ({ className = 'w-[2rem] h-[2rem]' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M7.5 19h9.2a3.8 3.8 0 0 0 .5-7.56A5.2 5.2 0 0 0 7 9.8 3.6 3.6 0 0 0 7.5 19Z" />
+  </svg>
+);
+
+export const RainIcon: React.FC<IconProps> = ({ className = 'w-[2rem] h-[2rem]' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M7.5 15.5h9.2a3.6 3.6 0 0 0 .5-7.16A5 5 0 0 0 7.1 6.8a3.4 3.4 0 0 0 .4 8.7Z" />
+    <path d="M8.5 18.5 7.5 21M12.5 18.5l-1 2.5M16.5 18.5l-1 2.5" />
+  </svg>
+);
+
+export const SnowIcon: React.FC<IconProps> = ({ className = 'w-[2rem] h-[2rem]' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M7.5 15.5h9.2a3.6 3.6 0 0 0 .5-7.16A5 5 0 0 0 7.1 6.8a3.4 3.4 0 0 0 .4 8.7Z" />
+    <path d="M8.5 19.5h.01M12 20.5h.01M15.5 19.5h.01" strokeWidth="2.6" />
+  </svg>
+);
+
+export const MistIcon: React.FC<IconProps> = ({ className = 'w-[2rem] h-[2rem]' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M4 9h14M6 13h15M3 17h13" />
+  </svg>
+);
+
+export const WindIcon: React.FC<IconProps> = ({ className = 'w-[1.3rem] h-[1.3rem]' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M3 9h11.5a2.5 2.5 0 1 0-2.5-2.5" />
+    <path d="M3 13h15a2.5 2.5 0 1 1-2.5 2.5" />
+    <path d="M3 17h7.5a2 2 0 1 1-2 2" />
+  </svg>
+);
+
+export const WifiSpeedIcon: React.FC<IconProps> = ({ className = 'w-[1.9rem] h-[1.9rem]' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+    <path d="M1.42 9a16 16 0 0 1 21.16 0" />
+    <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+    <circle cx="12" cy="19.5" r="1" fill="currentColor" />
+  </svg>
+);
+
+export const LocationPinIcon: React.FC<IconProps> = ({ className = 'w-[1.8rem] h-[1.8rem]' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M12 21s6.5-5.6 6.5-11.2a6.5 6.5 0 1 0-13 0C5.5 15.4 12 21 12 21Z" />
+    <circle cx="12" cy="9.8" r="2.3" />
+  </svg>
+);
+
+
+

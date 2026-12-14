@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ASSETS,
+  LiveLocationData,
+  LocationPermissionState,
   ROOM_CONFIGS,
   RailId,
   RoomId,
@@ -10,6 +12,8 @@ import {
   computeDimOpacity,
   computeSunGlowOpacity,
   createInitialRoomsState,
+  extractReverseGeocodePlaceName,
+  findNearbyScandiCityName,
   formatTempValue,
   resolvePrevTrack,
 } from './utils/havenLogic';
@@ -23,6 +27,13 @@ import { ScenePill } from './components/ScenePill';
 import { TabBar } from './components/TabBar';
 import { ThermostatCard } from './components/ThermostatCard';
 import { RecCursor, Toast } from './components/ToastAndCursor';
+import { WeatherCard } from './components/WeatherCard';
+import { InternetSpeedCard } from './components/InternetSpeedCard';
+import { LocationCard } from './components/LocationCard';
+import {
+  LocationPermissionNotification,
+  LocationSetupModal,
+} from './components/LocationNotificationAndSetup';
 
 export default function App() {
   const searchParams = useMemo(() => new URLSearchParams(window.location.search), []);
@@ -48,6 +59,21 @@ export default function App() {
   const [tempUnit, setTempUnit] = useState<'C' | 'F'>('C');
   const [cursorPreview, setCursorPreview] = useState(false);
   const [isDraggingBrightness, setIsDraggingBrightness] = useState(false);
+
+  // Real-time Geolocation & Permission state
+  const [locationPermission, setLocationPermission] = useState<LocationPermissionState>(() =>
+    typeof navigator !== 'undefined' && 'geolocation' in navigator ? 'prompt' : 'unsupported'
+  );
+  const [locationTracking, setLocationTracking] = useState(false);
+  const [requestingLocation, setRequestingLocation] = useState(false);
+  const [liveLocation, setLiveLocation] = useState<LiveLocationData | null>(null);
+  const [locationSetupOpen, setLocationSetupOpen] = useState(false);
+  const [locationNoticeDismissed, setLocationNoticeDismissed] = useState(false);
+  const [highAccuracyGps, setHighAccuracyGps] = useState(true);
+  const [autoSyncWeather, setAutoSyncWeather] = useState(true);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const watchIdRef = useRef<number | null>(null);
+  const lastGeocodeKeyRef = useRef<string>('');
 
   // Music state (starts at 1:12 / 3:24 on Slow Bloom)
   const [trackIndex, setTrackIndex] = useState(0);
@@ -209,6 +235,149 @@ export default function App() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [isPlaying, trackIndex]);
+
+  // Geolocation Permissions API listener
+  useEffect(() => {
+    if (!('geolocation' in navigator)) {
+      setLocationPermission('unsupported');
+      return;
+    }
+    let permStatus: PermissionStatus | null = null;
+    if (navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: 'geolocation' })
+        .then((status) => {
+          permStatus = status;
+          const next = status.state as LocationPermissionState;
+          setLocationPermission(next);
+          if (next === 'granted') {
+            setLocationTracking(true);
+          }
+          status.onchange = () => {
+            const updated = status.state as LocationPermissionState;
+            setLocationPermission(updated);
+            if (updated === 'granted') {
+              setLocationTracking(true);
+            } else if (updated === 'denied') {
+              setLocationTracking(false);
+              setLiveLocation(null);
+              setLocationNoticeDismissed(false);
+            }
+          };
+        })
+        .catch(() => {});
+    }
+    return () => {
+      if (permStatus) permStatus.onchange = null;
+    };
+  }, []);
+
+  // Update relative age ticker while location setup modal is open with a live fix
+  useEffect(() => {
+    if (!locationSetupOpen || !liveLocation) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 5000);
+    return () => window.clearInterval(id);
+  }, [locationSetupOpen, liveLocation]);
+
+  const applyPositionFix = useCallback((pos: GeolocationPosition) => {
+    const lat = pos.coords.latitude;
+    const lon = pos.coords.longitude;
+    const accuracyM = pos.coords.accuracy ?? null;
+    const fallbackPlace = findNearbyScandiCityName(lat, lon);
+
+    setLocationPermission('granted');
+    setRequestingLocation(false);
+    setLiveLocation((prev) => ({
+      lat,
+      lon,
+      accuracyM,
+      placeName: prev?.placeName ?? fallbackPlace,
+      updatedAt: pos.timestamp || Date.now(),
+    }));
+
+    const geoKey = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+    if (geoKey !== lastGeocodeKeyRef.current) {
+      lastGeocodeKeyRef.current = geoKey;
+      fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          const place = extractReverseGeocodePlaceName(data);
+          if (place) {
+            setLiveLocation((prev) => (prev ? { ...prev, placeName: place } : prev));
+          }
+        })
+        .catch(() => {});
+    }
+  }, []);
+
+  // Watch real-time position when tracking is active
+  useEffect(() => {
+    if (!locationTracking || !('geolocation' in navigator)) {
+      if (watchIdRef.current !== null && 'geolocation' in navigator) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+      return;
+    }
+
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      applyPositionFix,
+      (err) => {
+        setRequestingLocation(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setLocationPermission('denied');
+          setLocationTracking(false);
+          setLiveLocation(null);
+          setLocationNoticeDismissed(false);
+          showToast('Location permission denied');
+        }
+      },
+      { enableHighAccuracy: highAccuracyGps, maximumAge: 10000, timeout: 15000 }
+    );
+
+    return () => {
+      if (watchIdRef.current !== null) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+    };
+  }, [applyPositionFix, highAccuracyGps, locationTracking, showToast]);
+
+  const handleRequestLocationAccess = useCallback(() => {
+    if (!('geolocation' in navigator)) {
+      setLocationPermission('unsupported');
+      setLocationSetupOpen(true);
+      showToast('Geolocation not supported in this browser');
+      return;
+    }
+    setRequestingLocation(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        applyPositionFix(pos);
+        setLocationTracking(true);
+        showToast('Real-time location enabled');
+      },
+      (err) => {
+        setRequestingLocation(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setLocationPermission('denied');
+          setLocationTracking(false);
+          setLocationNoticeDismissed(false);
+          showToast('Location access denied · open setup guide');
+        } else {
+          showToast('Unable to acquire GPS fix');
+        }
+      },
+      { enableHighAccuracy: highAccuracyGps, timeout: 12000 }
+    );
+  }, [applyPositionFix, highAccuracyGps, showToast]);
+
+  const handleToggleLocationTracking = useCallback(() => {
+    const next = !locationTracking;
+    setLocationTracking(next);
+    showToast(next ? 'Real-time GPS resumed' : 'Real-time GPS paused');
+  }, [locationTracking, showToast]);
 
   // Appliance 1s progress ticker (+2% per second, auto-docks at 100%)
   useEffect(() => {
@@ -415,12 +584,58 @@ export default function App() {
       {/* Spatial 3D Stage */}
       <main className="haven-stage">
         <div ref={parallaxStageRef} className="haven-parallax-layer">
+          {/* Floating Internet Speed Card */}
+          <InternetSpeedCard
+            introAnim={introActive}
+            onSpeedTested={(sp) =>
+              showToast(
+                `Internet · ${sp.downloadMbps} Mbps down · ${sp.uploadMbps} Mbps up · ${sp.pingMs} ms`
+              )
+            }
+          />
+
           {/* Top pill Tab Bar */}
           <TabBar
             activeRoom={activeRoom}
             onSelectRoom={handleSelectRoom}
             onQuickAdd={handleQuickAdd}
             introAnim={introActive}
+          />
+
+          {/* Floating Scandinavian Outdoor Weather Card */}
+          <WeatherCard
+            unit={tempUnit}
+            introAnim={introActive}
+            liveLocation={liveLocation}
+            autoSyncLocation={autoSyncWeather}
+            onCityChange={(city) =>
+              showToast(
+                `Outdoor · ${city.name} ${formatTempValue(city.tempC, tempUnit)}, ${city.windKmh} km/h ${city.windDir}`
+              )
+            }
+          />
+
+          {/* Floating Real-Time Location & Permission Card */}
+          <LocationCard
+            permission={locationPermission}
+            tracking={locationTracking}
+            requesting={requestingLocation}
+            location={liveLocation}
+            introAnim={introActive}
+            onRequestAccess={handleRequestLocationAccess}
+            onToggleTracking={handleToggleLocationTracking}
+            onOpenSetup={() => setLocationSetupOpen(true)}
+          />
+
+          {/* Location Access Permission Notification Banner (shown on mobile inside flow, fixed bottom-right on desktop) */}
+          <LocationPermissionNotification
+            permission={locationPermission}
+            dismissed={locationNoticeDismissed}
+            requesting={requestingLocation}
+            setupOpen={locationSetupOpen}
+            onPrimaryAction={handleRequestLocationAccess}
+            onOpenSetup={() => setLocationSetupOpen(true)}
+            onDismiss={() => setLocationNoticeDismissed(true)}
           />
 
           {/* Left slim Icon Rail */}
@@ -601,12 +816,78 @@ export default function App() {
                       />
                     </button>
                   </div>
+
+                  <div className="flex items-center justify-between pt-[1rem] border-t border-white/12">
+                    <div>
+                      <div className="text-[1.5rem] font-semibold text-white">
+                        Location access
+                      </div>
+                      <div className="text-[1.25rem] text-white/62 capitalize">
+                        Status: {locationPermission}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-[0.6rem]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSettingsOpen(false);
+                          setLocationSetupOpen(true);
+                        }}
+                        className="px-[1.1rem] py-[0.55rem] rounded-full bg-white/10 hover:bg-white/20 text-[1.25rem] font-semibold text-white/85 hover:text-white cursor-pointer"
+                      >
+                        Setup
+                      </button>
+                      <button
+                        type="button"
+                        onClick={
+                          locationPermission === 'granted' && liveLocation
+                            ? handleToggleLocationTracking
+                            : handleRequestLocationAccess
+                        }
+                        className="px-[1.2rem] py-[0.55rem] rounded-full bg-white/14 hover:bg-white/22 text-[1.25rem] font-semibold text-white cursor-pointer"
+                      >
+                        {locationPermission === 'granted' && liveLocation
+                          ? locationTracking
+                            ? 'Pause'
+                            : 'Resume'
+                          : 'Allow'}
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
           </div>
         </div>
       </main>
+
+      <LocationSetupModal
+        open={locationSetupOpen}
+        permission={locationPermission}
+        tracking={locationTracking}
+        requesting={requestingLocation}
+        location={liveLocation}
+        nowMs={nowMs}
+        highAccuracy={highAccuracyGps}
+        autoSyncWeather={autoSyncWeather}
+        onClose={() => setLocationSetupOpen(false)}
+        onRequestAccess={handleRequestLocationAccess}
+        onToggleTracking={handleToggleLocationTracking}
+        onToggleHighAccuracy={() => {
+          setHighAccuracyGps((v) => {
+            const next = !v;
+            showToast(next ? 'High-accuracy GPS enabled' : 'Standard GPS power mode');
+            return next;
+          });
+        }}
+        onToggleAutoSyncWeather={() => {
+          setAutoSyncWeather((v) => {
+            const next = !v;
+            showToast(next ? 'Outdoor weather synced to GPS' : 'Manual Scandinavian weather');
+            return next;
+          });
+        }}
+      />
 
       <Toast message={toastMsg} toastKey={toastKey} />
       <RecCursor enabled={recMode || cursorPreview} />

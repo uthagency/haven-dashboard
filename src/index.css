@@ -79,6 +79,7 @@ button:focus-visible,
   inset: -3%;
   z-index: 0;
   overflow: hidden;
+  pointer-events: none;
   will-change: transform, filter;
   transform-origin: center center;
 }
@@ -133,14 +134,12 @@ button:focus-visible,
   height: 100vh;
   z-index: 10;
   perspective: 1600px;
-  transform-style: preserve-3d;
 }
 
 .haven-parallax-layer {
   position: relative;
   width: 100%;
   height: 100%;
-  transform-style: preserve-3d;
   will-change: transform;
 }
 
@@ -170,6 +169,81 @@ button:focus-visible,
   100% {
     opacity: 1;
     transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+.haven-weather {
+  position: absolute;
+  top: 3.2rem;
+  left: max(110.2rem, calc(50% + 38rem));
+  height: 6rem;
+  min-width: 22.2rem;
+  max-width: 26.2rem;
+  border-radius: 9999px;
+  z-index: 30;
+}
+
+.haven-weather.intro-anim {
+  animation: weatherDrop 1s var(--out) 0.22s both;
+}
+
+.haven-netspeed {
+  position: absolute;
+  top: 3.2rem;
+  right: max(calc(100% - 33.8rem), calc(50% + 38rem));
+  height: 6rem;
+  min-width: 22.8rem;
+  max-width: 26.2rem;
+  border-radius: 9999px;
+  z-index: 30;
+}
+
+.haven-netspeed.intro-anim {
+  animation: weatherDrop 1s var(--out) 0.18s both;
+}
+
+.haven-location {
+  position: absolute;
+  left: 2.4rem;
+  top: 11.2rem;
+  width: 15.4rem;
+  height: 14.2rem;
+  border-radius: 2.8rem;
+  z-index: 30;
+}
+
+.haven-location.intro-anim {
+  animation: railSlideIn 0.9s var(--out) 0.22s both;
+}
+
+.haven-location-notice {
+  position: fixed;
+  right: 2.8rem;
+  bottom: 1.8rem;
+  max-width: 54rem;
+  z-index: 45;
+  animation: toastSlideUp 0.7s var(--out) 0.35s both;
+}
+
+@keyframes toastSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(2rem) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes weatherDrop {
+  0% {
+    opacity: 0;
+    transform: translateY(-2.4rem) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -597,6 +671,7 @@ button:focus-visible,
   }
 
   .haven-tabbar {
+    order: 1;
     position: relative;
     top: auto;
     left: auto;
@@ -609,11 +684,85 @@ button:focus-visible,
     animation: none !important;
   }
 
+  .haven-weather,
+  .haven-netspeed {
+    order: 2;
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: 6rem;
+    border-radius: 2.2rem;
+    animation: none !important;
+  }
+
+  .haven-netspeed {
+    order: 3;
+  }
+
+  .haven-location {
+    order: 4;
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    height: auto;
+    min-height: 6rem;
+    border-radius: 2.2rem;
+    padding: 1rem 1.2rem;
+    flex-direction: row;
+    align-items: center;
+    gap: 1rem;
+    animation: none !important;
+  }
+
+  .haven-location .location-head {
+    flex-shrink: 0;
+  }
+
+  .haven-location .location-status {
+    display: none;
+  }
+
+  .haven-location .location-body {
+    flex: 1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .haven-location .location-cta {
+    width: auto;
+    padding: 0 1.4rem;
+    height: 3.4rem;
+    flex-shrink: 0;
+  }
+
+  .haven-location-notice {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    order: 4;
+    width: 100%;
+    max-width: 100%;
+    border-radius: 2.2rem;
+    padding: 1.1rem 1.2rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.9rem;
+    animation: none !important;
+  }
+
   .haven-rail {
     display: none;
   }
 
   .haven-window {
+    order: 5;
     position: relative;
     left: auto;
     top: auto;

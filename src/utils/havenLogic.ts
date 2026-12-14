@@ -422,3 +422,340 @@ export function formatTempValue(celsius: number, unit: 'C' | 'F'): string {
   }
   return `${Math.round(celsius)}°`;
 }
+
+export type WeatherIconKind = 'clear' | 'partly-cloudy' | 'cloudy' | 'rain' | 'snow' | 'mist';
+
+export interface ScandiWeatherCity {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  tempC: number;
+  condition: string;
+  windKmh: number;
+  windDir: string;
+  icon: WeatherIconKind;
+}
+
+export const SCANDI_CITIES: ScandiWeatherCity[] = [
+  {
+    id: 'stockholm',
+    name: 'Stockholm',
+    lat: 59.3293,
+    lon: 18.0686,
+    tempC: 4,
+    condition: 'Crisp & clear',
+    windKmh: 12,
+    windDir: 'WSW',
+    icon: 'clear',
+  },
+  {
+    id: 'oslo',
+    name: 'Oslo',
+    lat: 59.9139,
+    lon: 10.7522,
+    tempC: 2,
+    condition: 'Light frost',
+    windKmh: 9,
+    windDir: 'NW',
+    icon: 'partly-cloudy',
+  },
+  {
+    id: 'copenhagen',
+    name: 'Copenhagen',
+    lat: 55.6761,
+    lon: 12.5683,
+    tempC: 6,
+    condition: 'Sunlit breeze',
+    windKmh: 18,
+    windDir: 'W',
+    icon: 'partly-cloudy',
+  },
+  {
+    id: 'bergen',
+    name: 'Bergen',
+    lat: 60.3913,
+    lon: 5.3221,
+    tempC: 5,
+    condition: 'Coastal mist',
+    windKmh: 21,
+    windDir: 'SW',
+    icon: 'mist',
+  },
+];
+
+export function wmoCodeToCondition(code: number): {
+  condition: string;
+  icon: WeatherIconKind;
+} {
+  if (code === 0) return { condition: 'Crisp & clear', icon: 'clear' };
+  if (code === 1 || code === 2) return { condition: 'Partly sunny', icon: 'partly-cloudy' };
+  if (code === 3) return { condition: 'Overcast', icon: 'cloudy' };
+  if (code === 45 || code === 48) return { condition: 'Nordic mist', icon: 'mist' };
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+    return { condition: 'Light rain', icon: 'rain' };
+  }
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+    return { condition: 'Light snow', icon: 'snow' };
+  }
+  return { condition: 'Crisp air', icon: 'partly-cloudy' };
+}
+
+const COMPASS_POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
+
+export function degreesToCompass(deg: number): string {
+  const normalized = ((deg % 360) + 360) % 360;
+  const idx = Math.round(normalized / 45) % 8;
+  return COMPASS_POINTS[idx];
+}
+
+export function formatWindSpeed(kmh: number, dir: string): string {
+  return `${Math.round(kmh)} km/h ${dir}`;
+}
+
+export interface NetworkSpeedSnapshot {
+  downloadMbps: number;
+  uploadMbps: number;
+  pingMs: number;
+  connectionLabel: string;
+}
+
+export const INITIAL_NETWORK_SPEED: NetworkSpeedSnapshot = {
+  downloadMbps: 482,
+  uploadMbps: 148,
+  pingMs: 9,
+  connectionLabel: 'Fiber',
+};
+
+export function formatSpeedValue(mbps: number): { value: string; unit: 'Mbps' | 'Gbps' } {
+  if (mbps >= 1000) {
+    return { value: (mbps / 1000).toFixed(1), unit: 'Gbps' };
+  }
+  return { value: `${Math.round(mbps)}`, unit: 'Mbps' };
+}
+
+export function computeSpeedSample(
+  measuredRttMs: number | null,
+  browserDownlinkMbps: number | null,
+  stepIndex: number
+): NetworkSpeedSnapshot {
+  const pingBase =
+    measuredRttMs !== null && Number.isFinite(measuredRttMs)
+      ? clamp(Math.round(measuredRttMs), 4, 48)
+      : 8 + (stepIndex % 4);
+
+  const baseDown =
+    browserDownlinkMbps !== null && browserDownlinkMbps >= 10
+      ? clamp(Math.round(browserDownlinkMbps * 42 + ((stepIndex * 17) % 35)), 120, 940)
+      : 468 + ((stepIndex * 23) % 46);
+
+  const uploadMbps = Math.round(baseDown * 0.31);
+
+  return {
+    downloadMbps: baseDown,
+    uploadMbps,
+    pingMs: pingBase,
+    connectionLabel: baseDown >= 300 ? 'Fiber' : 'Wi-Fi',
+  };
+}
+
+export type LocationPermissionState = 'prompt' | 'granted' | 'denied' | 'unsupported';
+
+export interface LiveLocationData {
+  lat: number;
+  lon: number;
+  accuracyM: number | null;
+  placeName: string | null;
+  updatedAt: number;
+}
+
+export function formatCoordPair(lat: number, lon: number): string {
+  const latHem = lat >= 0 ? 'N' : 'S';
+  const lonHem = lon >= 0 ? 'E' : 'W';
+  return `${Math.abs(lat).toFixed(4)}° ${latHem}, ${Math.abs(lon).toFixed(4)}° ${lonHem}`;
+}
+
+export function formatAccuracyMeters(accuracyM: number | null): string {
+  if (accuracyM === null || !Number.isFinite(accuracyM)) return 'GPS';
+  return `±${Math.max(1, Math.round(accuracyM))} m`;
+}
+
+export function getLocationPermissionInfo(
+  permission: LocationPermissionState,
+  tracking: boolean,
+  hasFix: boolean
+): { statusLabel: string; tone: 'live' | 'prompt' | 'denied' } {
+  if (permission === 'denied' || permission === 'unsupported') {
+    return {
+      statusLabel: permission === 'unsupported' ? 'Unavailable' : 'Access denied',
+      tone: 'denied',
+    };
+  }
+  if (permission === 'granted' || hasFix) {
+    return {
+      statusLabel: tracking ? 'Live tracking' : 'Paused',
+      tone: tracking ? 'live' : 'prompt',
+    };
+  }
+  return { statusLabel: 'Permission needed', tone: 'prompt' };
+}
+
+export function findNearbyScandiCityName(lat: number, lon: number): string | null {
+  for (const city of SCANDI_CITIES) {
+    const dLat = Math.abs(lat - city.lat);
+    const dLon = Math.abs(lon - city.lon);
+    if (dLat <= 0.35 && dLon <= 0.5) {
+      return city.name;
+    }
+  }
+  return null;
+}
+
+export function extractReverseGeocodePlaceName(data: unknown): string | null {
+  if (!data || typeof data !== 'object') return null;
+  const features = (data as { features?: Array<{ properties?: Record<string, unknown> }> }).features;
+  if (!Array.isArray(features) || features.length === 0) return null;
+  const props = features[0]?.properties;
+  if (!props || typeof props !== 'object') return null;
+  const candidates = [
+    props.city,
+    props.town,
+    props.village,
+    props.locality,
+    props.district,
+    props.county,
+    props.state,
+    props.name,
+    props.country,
+  ];
+  for (const item of candidates) {
+    if (typeof item === 'string' && item.trim().length > 0) {
+      return item.trim();
+    }
+  }
+  return null;
+}
+
+export function formatRelativeUpdateAge(updatedAtMs: number, nowMs: number): string {
+  const diffSec = Math.max(0, Math.floor((nowMs - updatedAtMs) / 1000));
+  if (diffSec < 3) return 'Just now';
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  return `${Math.floor(diffMin / 60)}h ago`;
+}
+
+export interface LocationNotificationContent {
+  visible: boolean;
+  tone: 'prompt' | 'denied';
+  title: string;
+  description: string;
+  primaryLabel: string;
+  setupLabel: string;
+}
+
+export function getLocationNotificationContent(
+  permission: LocationPermissionState,
+  dismissed: boolean
+): LocationNotificationContent {
+  if (dismissed || permission === 'granted') {
+    return {
+      visible: false,
+      tone: 'prompt',
+      title: '',
+      description: '',
+      primaryLabel: '',
+      setupLabel: '',
+    };
+  }
+  if (permission === 'denied') {
+    return {
+      visible: true,
+      tone: 'denied',
+      title: 'Location permission blocked',
+      description: 'Allow location in site settings to enable live GPS.',
+      primaryLabel: 'Retry access',
+      setupLabel: 'Setup guide',
+    };
+  }
+  if (permission === 'unsupported') {
+    return {
+      visible: true,
+      tone: 'denied',
+      title: 'Location unavailable',
+      description: 'Geolocation is not supported in this browser.',
+      primaryLabel: 'Setup guide',
+      setupLabel: 'Details',
+    };
+  }
+  return {
+    visible: true,
+    tone: 'prompt',
+    title: 'Enable real-time location',
+    description: 'Enable GPS for live coordinates & local weather.',
+    primaryLabel: 'Allow access',
+    setupLabel: 'Setup',
+  };
+}
+
+export interface LocationSetupStep {
+  id: 'capability' | 'permission' | 'signal';
+  title: string;
+  detail: string;
+  status: 'done' | 'current' | 'error' | 'pending';
+}
+
+export function getLocationSetupSteps(
+  permission: LocationPermissionState,
+  hasFix: boolean,
+  tracking: boolean
+): LocationSetupStep[] {
+  const supported = permission !== 'unsupported';
+  return [
+    {
+      id: 'capability',
+      title: 'Browser Geolocation API',
+      detail: supported ? 'Geolocation hardware interface ready' : 'Unavailable in this browser',
+      status: supported ? 'done' : 'error',
+    },
+    {
+      id: 'permission',
+      title: 'Location access permission',
+      detail:
+        permission === 'granted'
+          ? 'Browser access granted'
+          : permission === 'denied'
+          ? 'Blocked in browser site settings'
+          : permission === 'unsupported'
+          ? 'Cannot request permission'
+          : 'Waiting for browser approval',
+      status:
+        permission === 'granted'
+          ? 'done'
+          : permission === 'denied' || permission === 'unsupported'
+          ? 'error'
+          : 'current',
+    },
+    {
+      id: 'signal',
+      title: 'Real-time GPS stream',
+      detail:
+        hasFix && tracking
+          ? 'Streaming live coordinates & place lookup'
+          : hasFix && !tracking
+          ? 'GPS stream paused by user'
+          : permission === 'granted'
+          ? 'Acquiring initial coordinate fix…'
+          : 'Starts automatically after permission',
+      status:
+        hasFix && tracking
+          ? 'done'
+          : permission === 'granted'
+          ? 'current'
+          : 'pending',
+    },
+  ];
+}
+
+
+
