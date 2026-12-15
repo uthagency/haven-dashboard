@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   advanceApplianceProgress,
+  computeCardLocalSheen,
   computeDimOpacity,
+  computeSpecularSheenParams,
   computeSpeedSample,
   degreesToCompass,
   describeSvgArc,
@@ -185,5 +187,32 @@ test('Location notification and setup helpers compute relative age, banner visib
   assert.deepEqual(
     stepsDenied.map((s) => s.status),
     ['done', 'error', 'pending']
+  );
+});
+
+test('Specular reflection helpers compute bounded sheen coordinates, angle, and local card spot', () => {
+  const idle = computeSpecularSheenParams(0, 0, false);
+  assert.equal(idle.gxPct, 50);
+  assert.equal(idle.gyPct, 50);
+  assert.equal(idle.rimAngleDeg, 132);
+  assert.equal(idle.sheenAlpha, 0.12);
+  assert.equal(idle.rimTop, 0.24);
+
+  const corner = computeSpecularSheenParams(1.5, -1.5, true);
+  assert.equal(corner.gxPct, 92);
+  assert.equal(corner.gyPct, 8);
+  assert.equal(corner.rimAngleDeg, 178);
+  assert.equal(corner.sheenAlpha, 0.24);
+  assert.equal(corner.rimAlpha, 0.56);
+  assert.ok(corner.rimTop > corner.rimBottom);
+  assert.ok(corner.rimRight > corner.rimLeft);
+
+  assert.deepEqual(
+    computeCardLocalSheen(150, 75, { left: 100, top: 50, width: 200, height: 100 }),
+    { xPct: 25, yPct: 25 }
+  );
+  assert.deepEqual(
+    computeCardLocalSheen(400, 10, { left: 100, top: 50, width: 200, height: 100 }),
+    { xPct: 100, yPct: 0 }
   );
 });

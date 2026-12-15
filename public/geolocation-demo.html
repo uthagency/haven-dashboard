@@ -1,0 +1,1441 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Real-Time Geolocation &amp; Permission Flow</title>
+  <style>
+    :root {
+      --bg-canvas: #0e1314;
+      --bg-glow-1: rgba(60, 196, 180, 0.16);
+      --bg-glow-2: rgba(227, 251, 176, 0.09);
+      --surface: rgba(24, 31, 32, 0.88);
+      --surface-elevated: rgba(33, 42, 43, 0.85);
+      --surface-subtle: rgba(255, 255, 255, 0.04);
+      --border: rgba(255, 255, 255, 0.14);
+      --border-strong: rgba(255, 255, 255, 0.24);
+      --text-primary: #f5f7f6;
+      --text-secondary: #a8b7b4;
+      --text-muted: #7f918e;
+      --mint-1: #e3fbb0;
+      --mint-2: #8ef0d6;
+      --mint-3: #3cc4b4;
+      --accent-grad: linear-gradient(135deg, #e3fbb0 0%, #8ef0d6 48%, #3cc4b4 100%);
+      --accent-ink: #102b27;
+      --warn-bg: rgba(245, 178, 79, 0.12);
+      --warn-border: rgba(245, 178, 79, 0.35);
+      --warn-text: #ffd089;
+      --err-bg: rgba(255, 118, 97, 0.12);
+      --err-border: rgba(255, 118, 97, 0.38);
+      --err-text: #ffb4a6;
+      --ok-bg: rgba(126, 232, 208, 0.12);
+      --ok-border: rgba(126, 232, 208, 0.36);
+      --ok-text: #9bf5df;
+      --radius-lg: 22px;
+      --radius-md: 14px;
+      --radius-pill: 9999px;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      font-size: 16px;
+      color-scheme: dark;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      background:
+        radial-gradient(640px 420px at 14% 8%, var(--bg-glow-1), transparent 70%),
+        radial-gradient(520px 380px at 88% 88%, var(--bg-glow-2), transparent 72%),
+        var(--bg-canvas);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      padding: 16px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    .shell {
+      width: 100%;
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding-bottom: 72px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.1),
+        0 20px 50px -24px rgba(0, 0, 0, 0.65);
+    }
+
+    .header {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: var(--accent-grad);
+      color: var(--accent-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 32px;
+      padding: 4px 12px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .pill-badge[data-tone="live"] {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok-text);
+    }
+
+    .pill-badge[data-tone="warn"] {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn-text);
+    }
+
+    .pill-badge[data-tone="error"] {
+      background: var(--err-bg);
+      border-color: var(--err-border);
+      color: var(--err-text);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+
+    .pill-badge[data-tone="live"] .dot {
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% {
+        transform: scale(1);
+        opacity: 1;
+        box-shadow: 0 0 0 0 rgba(126, 232, 208, 0.55);
+      }
+      50% {
+        transform: scale(1.18);
+        opacity: 0.8;
+        box-shadow: 0 0 0 6px rgba(126, 232, 208, 0);
+      }
+    }
+
+    /* Inline notification banner */
+    .inline-notice {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 13px 15px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      font-size: 0.9rem;
+      transition: background-color 0.25s var(--ease-out), border-color 0.25s var(--ease-out);
+    }
+
+    .inline-notice[data-tone="live"] {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok-text);
+    }
+
+    .inline-notice[data-tone="warn"] {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn-text);
+    }
+
+    .inline-notice[data-tone="error"] {
+      background: var(--err-bg);
+      border-color: var(--err-border);
+      color: var(--err-text);
+    }
+
+    .inline-notice-icon {
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .inline-notice-text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .inline-notice-title {
+      font-weight: 700;
+      display: block;
+    }
+
+    .inline-notice-detail {
+      color: var(--text-secondary);
+      font-size: 0.84rem;
+      margin-top: 2px;
+      display: block;
+    }
+
+    /* Custom pre-permission panel */
+    .pre-permission {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      background:
+        linear-gradient(145deg, rgba(142, 240, 214, 0.08), rgba(255, 255, 255, 0.02)),
+        var(--surface-elevated);
+      border: 1px solid rgba(142, 240, 214, 0.28);
+    }
+
+    .pre-permission[hidden] {
+      display: none;
+    }
+
+    .pre-permission h2 {
+      margin: 0;
+      font-size: 1.125rem;
+      font-weight: 700;
+    }
+
+    .pre-permission p {
+      margin: 6px 0 0;
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+    }
+
+    .reasons-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    .reasons-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 0.875rem;
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .reason-check {
+      color: var(--mint-2);
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    /* Buttons & controls */
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      min-height: 44px;
+      padding: 10px 18px;
+      border-radius: var(--radius-pill);
+      border: 1px solid transparent;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.16s var(--ease-out), background-color 0.2s var(--ease-out),
+        border-color 0.2s var(--ease-out), opacity 0.2s var(--ease-out);
+    }
+
+    button:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--mint-2);
+      outline-offset: 2px;
+    }
+
+    button:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    button:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent-grad);
+      color: var(--accent-ink);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.04);
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: var(--border);
+      color: var(--text-primary);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: var(--border-strong);
+    }
+
+    .btn-danger {
+      background: rgba(255, 118, 97, 0.14);
+      border-color: rgba(255, 118, 97, 0.36);
+      color: var(--err-text);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: rgba(255, 118, 97, 0.22);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--text-secondary);
+      padding: 10px 14px;
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.07);
+    }
+
+    /* Telemetry Grid */
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .section-head h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .accuracy-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      cursor: pointer;
+      min-height: 36px;
+    }
+
+    .accuracy-toggle input {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--mint-2);
+      cursor: pointer;
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    .metric {
+      background: var(--surface-subtle);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .metric-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .metric-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 1.08rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+
+    .metric-sub {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    /* Trouble / denied recovery box */
+    .recovery-guide {
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: var(--err-bg);
+      border: 1px solid var(--err-border);
+      font-size: 0.875rem;
+    }
+
+    .recovery-guide[hidden] {
+      display: none;
+    }
+
+    .recovery-guide h3 {
+      margin: 0 0 6px;
+      font-size: 0.92rem;
+      color: var(--err-text);
+    }
+
+    .recovery-guide ol {
+      margin: 0;
+      padding-left: 20px;
+      color: var(--text-primary);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    /* Controls bar */
+    .controls-footer {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* State lifecycle strip */
+    .state-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .state-chip {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .state-chip[data-active="true"] {
+      color: var(--accent-ink);
+      background: var(--mint-2);
+      border-color: var(--mint-2);
+    }
+
+    /* Floating toast */
+    .toast-region {
+      position: fixed;
+      left: 16px;
+      right: 16px;
+      bottom: 16px;
+      z-index: 50;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      max-width: 520px;
+      width: 100%;
+      background: rgba(23, 30, 31, 0.95);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-pill);
+      padding: 10px 14px 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      animation: toastIn 0.28s var(--ease-out) both;
+    }
+
+    .toast[hidden] {
+      display: none;
+    }
+
+    .toast[data-tone="live"] {
+      border-color: var(--ok-border);
+    }
+
+    .toast[data-tone="error"] {
+      border-color: var(--err-border);
+    }
+
+    .toast[data-tone="warn"] {
+      border-color: var(--warn-border);
+    }
+
+    .toast-body {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+
+    .toast-close {
+      min-height: 36px;
+      min-width: 36px;
+      padding: 4px 8px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-secondary);
+      font-size: 0.85rem;
+    }
+
+    @keyframes toastIn {
+      from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.97);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @media (min-width: 600px) {
+      body {
+        padding: 28px 24px;
+      }
+
+      .card {
+        padding: 24px;
+      }
+
+      .reasons-list {
+        grid-template-columns: repeat(3, 1fr);
+      }
+
+      .telemetry-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .toast-region {
+        top: 20px;
+        right: 20px;
+        left: auto;
+        bottom: auto;
+        justify-content: flex-end;
+      }
+
+      .toast {
+        width: auto;
+        min-width: 300px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <!-- Header & Permission Status -->
+    <section class="card header" aria-labelledby="page-title">
+      <div class="header-top">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 21s6.5-5.6 6.5-11.2a6.5 6.5 0 1 0-13 0C5.5 15.4 12 21 12 21Z" />
+              <circle cx="12" cy="9.8" r="2.3" />
+            </svg>
+          </span>
+          <div>
+            <h1 id="page-title">Real-Time Location &amp; Access Flow</h1>
+            <p>Explicit consent, live GPS telemetry, and resilient error recovery</p>
+          </div>
+        </div>
+
+        <div class="badges">
+          <span id="permission-badge" class="pill-badge" data-tone="neutral">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="permission-badge-text">Permission: prompt</span>
+          </span>
+          <span id="status-badge" class="pill-badge" data-tone="neutral">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="status-badge-text">Status: prompt</span>
+          </span>
+        </div>
+      </div>
+
+      <!-- Inline Live Notification Region -->
+      <div
+        id="inline-notice"
+        class="inline-notice"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-tone="neutral"
+      >
+        <span class="inline-notice-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 8v4M12 16h.01" />
+          </svg>
+        </span>
+        <div class="inline-notice-text">
+          <span id="inline-notice-title" class="inline-notice-title">Location access has not been requested yet</span>
+          <span id="inline-notice-detail" class="inline-notice-detail">Your browser will only prompt after you explicitly choose Allow below.</span>
+        </div>
+      </div>
+
+      <!-- Complete 10-state indicator strip -->
+      <div class="state-strip" aria-label="Geolocation lifecycle states">
+        <span class="state-chip" data-state-chip="unsupported">unsupported</span>
+        <span class="state-chip" data-state-chip="prompt">prompt</span>
+        <span class="state-chip" data-state-chip="granted">granted</span>
+        <span class="state-chip" data-state-chip="loading">loading</span>
+        <span class="state-chip" data-state-chip="active">active</span>
+        <span class="state-chip" data-state-chip="paused">paused</span>
+        <span class="state-chip" data-state-chip="denied">denied</span>
+        <span class="state-chip" data-state-chip="unavailable">unavailable</span>
+        <span class="state-chip" data-state-chip="timeout">timeout</span>
+        <span class="state-chip" data-state-chip="retry">retry</span>
+      </div>
+    </section>
+
+    <!-- Custom Pre-Permission Explanation Panel -->
+    <section
+      id="pre-permission-panel"
+      class="card pre-permission"
+      aria-labelledby="pre-perm-heading"
+    >
+      <div>
+        <h2 id="pre-perm-heading">Why we ask for your location</h2>
+        <p>
+          Before your browser displays its permission prompt, here is how real-time location data is used and controlled:
+        </p>
+      </div>
+
+      <ul class="reasons-list">
+        <li>
+          <span class="reason-check" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m5 12.5 4.2 4.2L19 7" />
+            </svg>
+          </span>
+          <span>Live local coordinates, accuracy radius, and timestamp updates directly in your session.</span>
+        </li>
+        <li>
+          <span class="reason-check" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m5 12.5 4.2 4.2L19 7" />
+            </svg>
+          </span>
+          <span>Zero background collection—tracking starts only after you click Allow and stops immediately on Stop.</span>
+        </li>
+        <li>
+          <span class="reason-check" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m5 12.5 4.2 4.2L19 7" />
+            </svg>
+          </span>
+          <span>All telemetry stays client-side in browser memory with no external transmission.</span>
+        </li>
+      </ul>
+
+      <div class="actions">
+        <button id="allow-btn" type="button" class="btn-primary">
+          Allow location access
+        </button>
+        <button id="not-now-btn" type="button" class="btn-secondary">
+          Not now
+        </button>
+      </div>
+    </section>
+
+    <!-- Real-Time Location Telemetry & Controls -->
+    <section class="card" aria-labelledby="telemetry-heading">
+      <div class="section-head">
+        <h2 id="telemetry-heading">Real-time Telemetry</h2>
+        <label class="accuracy-toggle">
+          <input id="high-accuracy-checkbox" type="checkbox" checked />
+          <span>High-accuracy GPS</span>
+        </label>
+      </div>
+
+      <div class="telemetry-grid">
+        <div class="metric">
+          <span class="metric-label">Latitude</span>
+          <span id="lat-val" class="metric-value">—</span>
+          <span id="lat-sub" class="metric-sub">Awaiting location fix</span>
+        </div>
+
+        <div class="metric">
+          <span class="metric-label">Longitude</span>
+          <span id="lon-val" class="metric-value">—</span>
+          <span id="lon-sub" class="metric-sub">Awaiting location fix</span>
+        </div>
+
+        <div class="metric">
+          <span class="metric-label">Accuracy</span>
+          <span id="acc-val" class="metric-value">—</span>
+          <span id="acc-sub" class="metric-sub">Estimated radius in meters</span>
+        </div>
+
+        <div class="metric">
+          <span class="metric-label">Last Updated</span>
+          <span id="time-val" class="metric-value">—</span>
+          <span id="time-sub" class="metric-sub">Updates live while tracking</span>
+        </div>
+
+        <div class="metric">
+          <span class="metric-label">Tracking Status</span>
+          <span id="state-detail-val" class="metric-value" aria-live="polite">prompt</span>
+          <span id="state-detail-sub" class="metric-sub">Permission API: checking…</span>
+        </div>
+
+        <div class="metric">
+          <span class="metric-label">Stream Updates</span>
+          <span id="updates-val" class="metric-value">0</span>
+          <span id="updates-sub" class="metric-sub">No active watcher</span>
+        </div>
+      </div>
+
+      <!-- Denied Permission Recovery Instructions -->
+      <div id="recovery-guide" class="recovery-guide" hidden>
+        <h3>How to re-enable blocked location access</h3>
+        <ol>
+          <li>Open your browser's site settings icon next to the page URL in the address bar.</li>
+          <li>Change the <strong>Location</strong> permission from Block/Deny to <strong>Allow</strong>.</li>
+          <li>Select <strong>Retry</strong> below to request a fresh GPS reading and resume live tracking.</li>
+        </ol>
+      </div>
+
+      <!-- Interactive Controls -->
+      <div class="controls-footer">
+        <div class="actions">
+          <button id="start-resume-btn" type="button" class="btn-primary">
+            Start tracking
+          </button>
+          <button id="refresh-btn" type="button" class="btn-secondary">
+            Refresh
+          </button>
+          <button id="stop-btn" type="button" class="btn-danger" disabled>
+            Stop tracking
+          </button>
+          <button id="retry-btn" type="button" class="btn-secondary" hidden>
+            Retry
+          </button>
+          <button id="review-prompt-btn" type="button" class="btn-ghost" hidden>
+            Show permission info
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Notification Region -->
+  <div class="toast-region">
+    <div
+      id="toast"
+      class="toast"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      data-tone="neutral"
+      hidden
+    >
+      <div class="toast-body">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="toast-message"></span>
+      </div>
+      <button id="toast-close" type="button" class="toast-close" aria-label="Dismiss notification">
+        &#x2715;
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const STATES = {
+        UNSUPPORTED: 'unsupported',
+        PROMPT: 'prompt',
+        GRANTED: 'granted',
+        DENIED: 'denied',
+        UNAVAILABLE: 'unavailable',
+        TIMEOUT: 'timeout',
+        LOADING: 'loading',
+        ACTIVE: 'active',
+        PAUSED: 'paused',
+        RETRY: 'retry',
+      };
+
+      const el = {
+        permissionBadge: document.getElementById('permission-badge'),
+        permissionBadgeText: document.getElementById('permission-badge-text'),
+        statusBadge: document.getElementById('status-badge'),
+        statusBadgeText: document.getElementById('status-badge-text'),
+        inlineNotice: document.getElementById('inline-notice'),
+        inlineNoticeTitle: document.getElementById('inline-notice-title'),
+        inlineNoticeDetail: document.getElementById('inline-notice-detail'),
+        prePermPanel: document.getElementById('pre-permission-panel'),
+        allowBtn: document.getElementById('allow-btn'),
+        notNowBtn: document.getElementById('not-now-btn'),
+        highAccuracyCheckbox: document.getElementById('high-accuracy-checkbox'),
+        latVal: document.getElementById('lat-val'),
+        latSub: document.getElementById('lat-sub'),
+        lonVal: document.getElementById('lon-val'),
+        lonSub: document.getElementById('lon-sub'),
+        accVal: document.getElementById('acc-val'),
+        accSub: document.getElementById('acc-sub'),
+        timeVal: document.getElementById('time-val'),
+        timeSub: document.getElementById('time-sub'),
+        stateDetailVal: document.getElementById('state-detail-val'),
+        stateDetailSub: document.getElementById('state-detail-sub'),
+        updatesVal: document.getElementById('updates-val'),
+        updatesSub: document.getElementById('updates-sub'),
+        recoveryGuide: document.getElementById('recovery-guide'),
+        startResumeBtn: document.getElementById('start-resume-btn'),
+        refreshBtn: document.getElementById('refresh-btn'),
+        stopBtn: document.getElementById('stop-btn'),
+        retryBtn: document.getElementById('retry-btn'),
+        reviewPromptBtn: document.getElementById('review-prompt-btn'),
+        toast: document.getElementById('toast'),
+        toastMessage: document.getElementById('toast-message'),
+        toastClose: document.getElementById('toast-close'),
+        stateChips: Array.from(document.querySelectorAll('[data-state-chip]')),
+      };
+
+      const store = {
+        supported:
+          typeof navigator !== 'undefined' &&
+          'geolocation' in navigator &&
+          Boolean(navigator.geolocation),
+        permissionState: 'prompt', // 'unsupported' | 'prompt' | 'granted' | 'denied'
+        permissionsApiSource: 'checking',
+        uiState: STATES.PROMPT,
+        prePermissionDismissed: false,
+        watchId: null,
+        requestSeq: 0,
+        lastPosition: null,
+        updateCount: 0,
+        lastUpdatedMs: null,
+        toastTimer: null,
+        ageTimer: null,
+        retryTimer: null,
+        permissionStatusObj: null,
+      };
+
+      function showToast(message, tone = 'neutral') {
+        if (store.toastTimer) {
+          window.clearTimeout(store.toastTimer);
+          store.toastTimer = null;
+        }
+        el.toastMessage.textContent = message;
+        el.toast.dataset.tone = tone;
+        el.toast.setAttribute('aria-live', tone === 'error' ? 'assertive' : 'polite');
+        el.toast.hidden = false;
+
+        store.toastTimer = window.setTimeout(() => {
+          el.toast.hidden = true;
+        }, 3800);
+      }
+
+      function hideToast() {
+        if (store.toastTimer) {
+          window.clearTimeout(store.toastTimer);
+          store.toastTimer = null;
+        }
+        el.toast.hidden = true;
+      }
+
+      function setInlineNotice(title, detail, tone = 'neutral') {
+        el.inlineNotice.dataset.tone = tone;
+        el.inlineNotice.setAttribute('aria-live', tone === 'error' ? 'assertive' : 'polite');
+        el.inlineNoticeTitle.textContent = title;
+        el.inlineNoticeDetail.textContent = detail;
+      }
+
+      function formatCoord(value, posHem, negHem) {
+        const hem = value >= 0 ? posHem : negHem;
+        return `${Math.abs(value).toFixed(6)}° ${hem}`;
+      }
+
+      function formatRelativeAge(updatedMs) {
+        if (!updatedMs) return 'No fix recorded yet';
+        const diffSec = Math.max(0, Math.floor((Date.now() - updatedMs) / 1000));
+        if (diffSec < 3) return 'Updated just now';
+        if (diffSec < 60) return `Updated ${diffSec}s ago`;
+        const mins = Math.floor(diffSec / 60);
+        return `Updated ${mins}m ago`;
+      }
+
+      function getToneForState(state) {
+        if (state === STATES.ACTIVE || state === STATES.GRANTED) return 'live';
+        if (state === STATES.DENIED || state === STATES.UNAVAILABLE || state === STATES.TIMEOUT || state === STATES.UNSUPPORTED) {
+          return 'error';
+        }
+        if (state === STATES.LOADING || state === STATES.RETRY || state === STATES.PAUSED) {
+          return 'warn';
+        }
+        return 'neutral';
+      }
+
+      function getToneForPermission(perm) {
+        if (perm === 'granted') return 'live';
+        if (perm === 'denied' || perm === 'unsupported') return 'error';
+        return 'neutral';
+      }
+
+      function clearWatcher() {
+        if (store.retryTimer) {
+          window.clearTimeout(store.retryTimer);
+          store.retryTimer = null;
+        }
+        if (store.watchId !== null && store.supported) {
+          navigator.geolocation.clearWatch(store.watchId);
+          store.watchId = null;
+        }
+      }
+
+      function getGeoOptions(forceFresh = false) {
+        return {
+          enableHighAccuracy: Boolean(el.highAccuracyCheckbox.checked),
+          timeout: 12000,
+          maximumAge: forceFresh ? 0 : 5000,
+        };
+      }
+
+      function updateTelemetryView() {
+        const pos = store.lastPosition;
+        if (pos) {
+          const { latitude, longitude, accuracy, altitude, speed } = pos.coords;
+          el.latVal.textContent = formatCoord(latitude, 'N', 'S');
+          el.latSub.textContent = `Raw: ${latitude.toFixed(6)}`;
+          el.lonVal.textContent = formatCoord(longitude, 'E', 'W');
+          el.lonSub.textContent = `Raw: ${longitude.toFixed(6)}`;
+          el.accVal.textContent = Number.isFinite(accuracy) ? `±${Math.round(accuracy)} m` : 'Unknown';
+          el.accSub.textContent = Number.isFinite(altitude)
+            ? `Altitude ${Math.round(altitude)} m`
+            : speed !== null && Number.isFinite(speed)
+            ? `Speed ${speed.toFixed(1)} m/s`
+            : 'Horizontal accuracy radius';
+
+          const ts = new Date(store.lastUpdatedMs || pos.timestamp || Date.now());
+          el.timeVal.textContent = ts.toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          });
+          el.timeSub.textContent = formatRelativeAge(store.lastUpdatedMs);
+        } else {
+          el.latVal.textContent = '—';
+          el.latSub.textContent = 'Awaiting location fix';
+          el.lonVal.textContent = '—';
+          el.lonSub.textContent = 'Awaiting location fix';
+          el.accVal.textContent = '—';
+          el.accSub.textContent = 'Estimated radius in meters';
+          el.timeVal.textContent = '—';
+          el.timeSub.textContent = 'Updates live while tracking';
+        }
+
+        el.updatesVal.textContent = String(store.updateCount);
+        el.updatesSub.textContent =
+          store.watchId !== null ? 'Live watchPosition stream active' : 'No active watcher';
+      }
+
+      function render() {
+        const state = store.uiState;
+        const perm = store.permissionState;
+
+        el.permissionBadge.dataset.tone = getToneForPermission(perm);
+        el.permissionBadgeText.textContent = `Permission: ${perm}`;
+
+        el.statusBadge.dataset.tone = getToneForState(state);
+        el.statusBadgeText.textContent = `Status: ${state}`;
+
+        el.stateDetailVal.textContent = state;
+        el.stateDetailSub.textContent =
+          store.permissionsApiSource === 'api'
+            ? 'Permissions API: active listener'
+            : store.permissionsApiSource === 'fallback'
+            ? 'Permissions API: fallback mode'
+            : 'Permissions API: checking…';
+
+        for (const chip of el.stateChips) {
+          chip.dataset.active = chip.dataset.stateChip === state ? 'true' : 'false';
+        }
+
+        // Pre-permission panel visibility: shown on initial prompt unless dismissed or denied/unsupported
+        const showPrePerm =
+          store.supported &&
+          !store.prePermissionDismissed &&
+          perm === 'prompt' &&
+          (state === STATES.PROMPT || state === STATES.PAUSED);
+        el.prePermPanel.hidden = !showPrePerm;
+
+        // Recovery guide shown specifically when location permission is denied
+        el.recoveryGuide.hidden = state !== STATES.DENIED;
+
+        // Button states
+        const isBusy = state === STATES.LOADING || state === STATES.RETRY;
+        const isActive = state === STATES.ACTIVE && store.watchId !== null;
+        const isError =
+          state === STATES.DENIED ||
+          state === STATES.UNAVAILABLE ||
+          state === STATES.TIMEOUT;
+
+        el.allowBtn.disabled = !store.supported || isBusy;
+        el.notNowBtn.disabled = isBusy;
+
+        el.startResumeBtn.hidden = isActive || !store.supported || isError;
+        el.startResumeBtn.disabled = !store.supported || isBusy;
+        el.startResumeBtn.textContent =
+          state === STATES.PAUSED ? 'Resume tracking' : 'Start tracking';
+
+        el.refreshBtn.disabled = !store.supported || isBusy;
+        el.stopBtn.disabled = !store.supported || (!isActive && !isBusy);
+
+        el.retryBtn.hidden = !isError && perm !== 'denied';
+        el.retryBtn.disabled = !store.supported || isBusy;
+
+        el.reviewPromptBtn.hidden =
+          !store.supported || showPrePerm || isActive || perm !== 'prompt';
+
+        updateTelemetryView();
+      }
+
+      function handlePositionSuccess(pos, source) {
+        store.permissionState = 'granted';
+        store.prePermissionDismissed = true;
+        store.lastPosition = pos;
+        store.lastUpdatedMs = pos.timestamp || Date.now();
+        store.updateCount += 1;
+
+        if (source === 'watch' || store.watchId !== null) {
+          store.uiState = STATES.ACTIVE;
+          setInlineNotice(
+            'Live tracking active',
+            'Receiving real-time coordinates from browser Geolocation API.',
+            'live'
+          );
+          if (store.updateCount === 1) {
+            showToast('Location access granted · live tracking started', 'live');
+          }
+        } else {
+          // One-shot refresh while not actively watching
+          store.uiState = store.watchId !== null ? STATES.ACTIVE : STATES.GRANTED;
+          setInlineNotice(
+            'Location refreshed',
+            'Acquired a fresh position reading via getCurrentPosition.',
+            'live'
+          );
+          showToast('Location refreshed successfully', 'live');
+        }
+
+        render();
+      }
+
+      function handlePositionError(err) {
+        clearWatcher();
+
+        if (err && err.code === 1) {
+          store.permissionState = 'denied';
+          store.uiState = STATES.DENIED;
+          setInlineNotice(
+            'Location permission denied',
+            'Access was blocked. Update site permissions in your browser settings and click Retry.',
+            'error'
+          );
+          showToast('Location permission denied', 'error');
+        } else if (err && err.code === 2) {
+          if (store.permissionStatusObj && store.permissionStatusObj.state !== 'denied') {
+            store.permissionState = store.permissionStatusObj.state;
+          }
+          store.uiState = STATES.UNAVAILABLE;
+          setInlineNotice(
+            'Location unavailable',
+            'Position could not be determined right now (GPS or network signal unavailable).',
+            'error'
+          );
+          showToast('Location unavailable — try again', 'error');
+        } else if (err && err.code === 3) {
+          if (store.permissionStatusObj && store.permissionStatusObj.state !== 'denied') {
+            store.permissionState = store.permissionStatusObj.state;
+          }
+          store.uiState = STATES.TIMEOUT;
+          setInlineNotice(
+            'Location request timed out',
+            'Acquiring a GPS lock took too long. Retry or disable high-accuracy mode.',
+            'error'
+          );
+          showToast('Location request timed out', 'error');
+        } else {
+          store.uiState = STATES.UNAVAILABLE;
+          setInlineNotice(
+            'Location error',
+            err && err.message ? err.message : 'Unable to retrieve your location.',
+            'error'
+          );
+          showToast('Unable to acquire location', 'error');
+        }
+
+        render();
+      }
+
+      function startLiveWatch() {
+        if (!store.supported) return;
+        clearWatcher();
+
+        store.watchId = navigator.geolocation.watchPosition(
+          (pos) => handlePositionSuccess(pos, 'watch'),
+          (err) => handlePositionError(err),
+          getGeoOptions()
+        );
+      }
+
+      function requestLocationFlow({ isRetry = false, continuous = true, forceFresh = false } = {}) {
+        if (!store.supported) {
+          store.permissionState = 'unsupported';
+          store.uiState = STATES.UNSUPPORTED;
+          setInlineNotice(
+            'Geolocation unsupported',
+            'This browser environment does not support navigator.geolocation.',
+            'error'
+          );
+          showToast('Geolocation not supported by this browser', 'error');
+          render();
+          return;
+        }
+
+        clearWatcher();
+        store.requestSeq += 1;
+        const seq = store.requestSeq;
+
+        if (isRetry) {
+          store.uiState = STATES.RETRY;
+          setInlineNotice(
+            'Retrying location access…',
+            'Requesting a fresh browser check and GPS fix.',
+            'warn'
+          );
+          render();
+        }
+
+        const triggerGeolocation = () => {
+          if (seq !== store.requestSeq) return;
+          store.uiState = STATES.LOADING;
+          setInlineNotice(
+            'Acquiring location fix…',
+            'Waiting for browser confirmation and coordinates.',
+            'warn'
+          );
+          render();
+
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              if (seq !== store.requestSeq) return;
+              store.permissionState = 'granted';
+              store.prePermissionDismissed = true;
+              if (continuous) {
+                // Start watchPosition first so handlePositionSuccess marks active tracking
+                startLiveWatch();
+              }
+              handlePositionSuccess(pos, continuous ? 'watch' : 'refresh');
+            },
+            (err) => {
+              if (seq !== store.requestSeq) return;
+              handlePositionError(err);
+            },
+            getGeoOptions(forceFresh)
+          );
+        };
+
+        if (isRetry) {
+          store.retryTimer = window.setTimeout(triggerGeolocation, 180);
+        } else {
+          triggerGeolocation();
+        }
+      }
+
+      function handleNotNow() {
+        store.requestSeq += 1;
+        clearWatcher();
+        store.prePermissionDismissed = true;
+        store.uiState = STATES.PAUSED;
+        setInlineNotice(
+          'Location request deferred',
+          'Browser permission was not requested. Click Start tracking whenever you are ready.',
+          'warn'
+        );
+        showToast('Location access deferred', 'warn');
+        render();
+      }
+
+      function handleStopTracking() {
+        store.requestSeq += 1;
+        clearWatcher();
+        store.uiState = STATES.PAUSED;
+        setInlineNotice(
+          'Tracking stopped',
+          'Live watchPosition updates have been cleared. Click Resume tracking to restart.',
+          'warn'
+        );
+        showToast('Location tracking stopped', 'warn');
+        render();
+      }
+
+      function initPermissionsListener() {
+        if (!store.supported) {
+          store.permissionState = 'unsupported';
+          store.permissionsApiSource = 'fallback';
+          store.uiState = STATES.UNSUPPORTED;
+          setInlineNotice(
+            'Geolocation unsupported',
+            'Your browser does not provide navigator.geolocation.',
+            'error'
+          );
+          render();
+          return;
+        }
+
+        if (!navigator.permissions || typeof navigator.permissions.query !== 'function') {
+          store.permissionsApiSource = 'fallback';
+          render();
+          return;
+        }
+
+        try {
+          navigator.permissions
+            .query({ name: 'geolocation' })
+            .then((status) => {
+              store.permissionsApiSource = 'api';
+              store.permissionStatusObj = status;
+
+              const applyPermState = (nextState, fromEvent) => {
+                store.permissionState = nextState;
+
+                if (nextState === 'denied') {
+                  clearWatcher();
+                  store.uiState = STATES.DENIED;
+                  setInlineNotice(
+                    'Location permission blocked',
+                    'Browser permission is set to denied. Unblock it in site settings and click Retry.',
+                    'error'
+                  );
+                  if (fromEvent) showToast('Permission changed to denied', 'error');
+                } else if (nextState === 'granted') {
+                  store.prePermissionDismissed = true;
+                  if (store.uiState !== STATES.ACTIVE && store.uiState !== STATES.LOADING) {
+                    store.uiState = STATES.GRANTED;
+                    setInlineNotice(
+                      'Location permission is granted',
+                      'Explicitly click Start tracking or Refresh to read live coordinates.',
+                      'live'
+                    );
+                    if (fromEvent) showToast('Permission updated to granted', 'live');
+                  }
+                } else {
+                  clearWatcher();
+                  store.uiState = store.prePermissionDismissed ? STATES.PAUSED : STATES.PROMPT;
+                  setInlineNotice(
+                    'Location access has not been requested yet',
+                    'Your browser will only prompt after you explicitly choose Allow below.',
+                    'neutral'
+                  );
+                }
+                render();
+              };
+
+              applyPermState(status.state, false);
+
+              const onChange = () => applyPermState(status.state, true);
+              if (typeof status.addEventListener === 'function') {
+                status.addEventListener('change', onChange);
+              } else {
+                status.onchange = onChange;
+              }
+            })
+            .catch(() => {
+              store.permissionsApiSource = 'fallback';
+              render();
+            });
+        } catch (_err) {
+          store.permissionsApiSource = 'fallback';
+          render();
+        }
+      }
+
+      // Event bindings
+      el.allowBtn.addEventListener('click', () => requestLocationFlow({ continuous: true }));
+      el.notNowBtn.addEventListener('click', handleNotNow);
+      el.startResumeBtn.addEventListener('click', () => requestLocationFlow({ continuous: true }));
+      el.refreshBtn.addEventListener('click', () =>
+        requestLocationFlow({ continuous: store.watchId !== null, forceFresh: true })
+      );
+      el.stopBtn.addEventListener('click', handleStopTracking);
+      el.retryBtn.addEventListener('click', () =>
+        requestLocationFlow({ isRetry: true, continuous: true })
+      );
+      el.reviewPromptBtn.addEventListener('click', () => {
+        store.prePermissionDismissed = false;
+        store.uiState = STATES.PROMPT;
+        setInlineNotice(
+          'Review location access',
+          'Choose Allow location access when ready, or Not now to keep tracking paused.',
+          'neutral'
+        );
+        render();
+      });
+
+      el.highAccuracyCheckbox.addEventListener('change', () => {
+        if (store.watchId !== null) {
+          startLiveWatch();
+          showToast(
+            el.highAccuracyCheckbox.checked
+              ? 'Switched to high-accuracy GPS'
+              : 'Switched to standard location accuracy',
+            'neutral'
+          );
+        }
+      });
+
+      el.toastClose.addEventListener('click', hideToast);
+
+      // Update relative timestamp display every second while active
+      store.ageTimer = window.setInterval(() => {
+        if (store.lastUpdatedMs) {
+          el.timeSub.textContent = formatRelativeAge(store.lastUpdatedMs);
+        }
+      }, 1000);
+
+      // Clean up active watchers on page teardown
+      window.addEventListener('pagehide', clearWatcher);
+
+      // Initialize UI and Permissions API listener (never auto-requests geolocation)
+      render();
+      initPermissionsListener();
+    })();
+  </script>
+</body>
+</html>

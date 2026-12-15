@@ -157,7 +157,7 @@ export const LocationSetupModal: React.FC<LocationSetupModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="glass-pill w-full max-w-[44rem] rounded-[2.8rem] p-[2.2rem] flex flex-col gap-[1.5rem] max-h-[90vh] overflow-y-auto"
+        className="glass-pill relative w-full max-w-[44rem] rounded-[2.8rem] p-[2.2rem] flex flex-col gap-[1.5rem] max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

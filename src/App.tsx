@@ -9,7 +9,9 @@ import {
   RoomRuntimeState,
   TRACKS,
   advanceApplianceProgress,
+  computeCardLocalSheen,
   computeDimOpacity,
+  computeSpecularSheenParams,
   computeSunGlowOpacity,
   createInitialRoomsState,
   extractReverseGeocodePlaceName,
@@ -34,6 +36,24 @@ import {
   LocationPermissionNotification,
   LocationSetupModal,
 } from './components/LocationNotificationAndSetup';
+import { GdpTrendsCard } from './components/GdpTrendsCard';
+import { GdpComparatorModal } from './components/GdpComparatorModal';
+import {
+  CountryDevelopmentRecord,
+  DevelopmentMetricKey,
+  FALLBACK_COUNTRIES_BY_REGION,
+  FALLBACK_REGIONS,
+  WORLD_BANK_REGIONS_ENDPOINT,
+  WorldBankRegion,
+  buildMultiIndicatorEndpoint,
+  buildRegionCountriesEndpoint,
+  parseWorldBankCountries,
+  parseWorldBankMultiIndicator,
+  parseWorldBankRegions,
+  rankCountriesByMetric,
+  selectFeaturedCountryCodes,
+  shortenRegionLabel,
+} from './utils/worldBankLogic';
 
 export default function App() {
   const searchParams = useMemo(() => new URLSearchParams(window.location.search), []);
@@ -74,6 +94,26 @@ export default function App() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const watchIdRef = useRef<number | null>(null);
   const lastGeocodeKeyRef = useRef<string>('');
+
+  // World Bank Regions, Countries GDP Trends & Comparator state
+  const [regions, setRegions] = useState<WorldBankRegion[]>(FALLBACK_REGIONS);
+  const [selectedRegionCode, setSelectedRegionCode] = useState<string>('ECS');
+  const [countriesByRegion, setCountriesByRegion] = useState<
+    Record<string, CountryDevelopmentRecord[]>
+  >(() => ({ ...FALLBACK_COUNTRIES_BY_REGION }));
+  const [dataSourceByRegion, setDataSourceByRegion] = useState<
+    Record<string, 'live' | 'fallback'>
+  >({});
+  const [activeMetric, setActiveMetric] = useState<DevelopmentMetricKey>('gdp');
+  const [pinnedIso3, setPinnedIso3] = useState<string[]>([]);
+  const [gdpModalOpen, setGdpModalOpen] = useState(false);
+  const [loadingRegions, setLoadingRegions] = useState(false);
+  const [loadingCountries, setLoadingCountries] = useState(false);
+  const [gdpError, setGdpError] = useState<string | null>(null);
+  const [gdpFetchNonce, setGdpFetchNonce] = useState(0);
+  const gdpRequestSeqRef = useRef(0);
+  const loadedLiveRegionsRef = useRef<Set<string>>(new Set());
+  const liveRegionsLoadedRef = useRef(false);
 
   // Music state (starts at 1:12 / 3:24 on Slow Bloom)
   const [trackIndex, setTrackIndex] = useState(0);
@@ -140,20 +180,56 @@ export default function App() {
     };
   }, [skipIntro]);
 
-  // Smooth mouse parallax (lerp 0.05) disabled on <= 900px or reduced motion
+  // Smooth mouse parallax (lerp 0.05) + specular sheen reflections disabled on <= 900px or reduced motion
   useEffect(() => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reducedMotion) return;
 
+    let pointerActive = false;
+    let hoveredCard: HTMLElement | null = null;
+
+    const clearHoveredCard = () => {
+      if (hoveredCard) {
+        hoveredCard.style.removeProperty('--card-hover');
+        hoveredCard.style.removeProperty('--card-gx');
+        hoveredCard.style.removeProperty('--card-gy');
+        hoveredCard = null;
+      }
+    };
+
     const onPointerMove = (e: PointerEvent) => {
       if (window.innerWidth <= 900) return;
+      pointerActive = true;
       const nx = (e.clientX / window.innerWidth) * 2 - 1;
       const ny = (e.clientY / window.innerHeight) * 2 - 1;
       targetMouseRef.current = { x: nx, y: ny };
+
+      const targetEl = (e.target as HTMLElement | null)?.closest<HTMLElement>(
+        '.inner-card, .glass-pill'
+      );
+      if (targetEl && targetEl !== hoveredCard) {
+        clearHoveredCard();
+        hoveredCard = targetEl;
+      } else if (!targetEl && hoveredCard) {
+        clearHoveredCard();
+      }
+
+      if (hoveredCard) {
+        const local = computeCardLocalSheen(
+          e.clientX,
+          e.clientY,
+          hoveredCard.getBoundingClientRect()
+        );
+        hoveredCard.style.setProperty('--card-gx', `${local.xPct}%`);
+        hoveredCard.style.setProperty('--card-gy', `${local.yPct}%`);
+        hoveredCard.style.setProperty('--card-hover', '1');
+      }
     };
 
     const onMouseLeave = () => {
+      pointerActive = false;
       targetMouseRef.current = { x: 0, y: 0 };
+      clearHoveredCard();
     };
 
     window.addEventListener('pointermove', onPointerMove);
@@ -161,21 +237,29 @@ export default function App() {
 
     let rafId = 0;
     let lastApplied = '';
-    const tick = () => {
+    let lastTime = performance.now();
+    const rootStyle = document.documentElement.style;
+    const tick = (now: number) => {
+      const dt = Math.min(120, Math.max(8, now - lastTime));
+      lastTime = now;
+      const alpha = 1 - Math.pow(0.95, dt / 16.67);
+
       const mobile = window.innerWidth <= 900;
       const target = mobile ? { x: 0, y: 0 } : targetMouseRef.current;
       const cur = currentMouseRef.current;
       const dx = target.x - cur.x;
       const dy = target.y - cur.y;
-      if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) {
+      if (Math.abs(dx) < 0.004 && Math.abs(dy) < 0.004) {
         cur.x = target.x;
         cur.y = target.y;
       } else {
-        cur.x += dx * 0.05;
-        cur.y += dy * 0.05;
+        cur.x += dx * alpha;
+        cur.y += dy * alpha;
       }
 
-      const key = mobile ? 'm' : `${cur.x.toFixed(3)},${cur.y.toFixed(3)}`;
+      const key = mobile
+        ? 'm'
+        : `${cur.x.toFixed(3)},${cur.y.toFixed(3)},${pointerActive ? 1 : 0}`;
       if (key !== lastApplied) {
         lastApplied = key;
         if (roomRef.current) {
@@ -188,6 +272,22 @@ export default function App() {
             ? 'none'
             : `rotateY(${(cur.x * 4).toFixed(3)}deg) rotateX(${(-cur.y * 3).toFixed(3)}deg) translate(${(cur.x * -14).toFixed(2)}px, ${(cur.y * -10).toFixed(2)}px)`;
         }
+
+        const sheen = computeSpecularSheenParams(
+          mobile ? -0.5 : cur.x,
+          mobile ? -0.6 : cur.y,
+          !mobile && pointerActive
+        );
+        rootStyle.setProperty('--gx', `${sheen.gxPct}%`);
+        rootStyle.setProperty('--gy', `${sheen.gyPct}%`);
+        rootStyle.setProperty('--glint-angle', `${sheen.rimAngleDeg}deg`);
+        rootStyle.setProperty('--sheen-alpha', `${sheen.sheenAlpha}`);
+        rootStyle.setProperty('--streak-alpha', `${sheen.streakAlpha}`);
+        rootStyle.setProperty('--rim-alpha', `${sheen.rimAlpha}`);
+        rootStyle.setProperty('--rim-top', `${sheen.rimTop}`);
+        rootStyle.setProperty('--rim-right', `${sheen.rimRight}`);
+        rootStyle.setProperty('--rim-bottom', `${sheen.rimBottom}`);
+        rootStyle.setProperty('--rim-left', `${sheen.rimLeft}`);
       }
       rafId = requestAnimationFrame(tick);
     };
@@ -195,6 +295,7 @@ export default function App() {
     rafId = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(rafId);
+      clearHoveredCard();
       window.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('mouseleave', onMouseLeave);
     };
@@ -279,6 +380,102 @@ export default function App() {
     const id = window.setInterval(() => setNowMs(Date.now()), 5000);
     return () => window.clearInterval(id);
   }, [locationSetupOpen, liveLocation]);
+
+  // Fetch World Bank regions from https://api.worldbank.org/v2/region?format=json
+  useEffect(() => {
+    if (liveRegionsLoadedRef.current) return;
+    const controller = new AbortController();
+    setLoadingRegions(true);
+    fetch(WORLD_BANK_REGIONS_ENDPOINT, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (!payload) return;
+        const parsed = parseWorldBankRegions(payload);
+        if (parsed.length > 0) {
+          liveRegionsLoadedRef.current = true;
+          setRegions(parsed);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingRegions(false);
+      });
+
+    return () => controller.abort();
+  }, [gdpFetchNonce]);
+
+  // Fetch countries & multi-year development metrics for the active region
+  useEffect(() => {
+    if (loadedLiveRegionsRef.current.has(selectedRegionCode)) {
+      setLoadingCountries(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const reqId = ++gdpRequestSeqRef.current;
+    setLoadingCountries(true);
+    setGdpError(null);
+
+    const loadRegionData = async () => {
+      try {
+        const cRes = await fetch(buildRegionCountriesEndpoint(selectedRegionCode), {
+          signal: controller.signal,
+        });
+        if (!cRes.ok) throw new Error(`Countries HTTP ${cRes.status}`);
+        const cPayload = await cRes.json();
+        const metas = parseWorldBankCountries(cPayload);
+        const featuredCodes = selectFeaturedCountryCodes(
+          metas,
+          selectedRegionCode,
+          8
+        );
+        if (featuredCodes.length === 0) {
+          throw new Error('No sovereign economies returned for region');
+        }
+
+        const iRes = await fetch(
+          buildMultiIndicatorEndpoint(featuredCodes, 2016, 2024),
+          { signal: controller.signal }
+        );
+        if (!iRes.ok) throw new Error(`Indicators HTTP ${iRes.status}`);
+        const iPayload = await iRes.json();
+        const records = parseWorldBankMultiIndicator(iPayload, metas);
+        const withData = records.filter((r) =>
+          Object.values(r.latest).some((v) => v !== null)
+        );
+        if (withData.length === 0) {
+          throw new Error('No indicator observations available');
+        }
+        if (reqId !== gdpRequestSeqRef.current) return;
+
+        loadedLiveRegionsRef.current.add(selectedRegionCode);
+        setCountriesByRegion((prev) => ({
+          ...prev,
+          [selectedRegionCode]: withData,
+        }));
+        setDataSourceByRegion((prev) => ({
+          ...prev,
+          [selectedRegionCode]: 'live',
+        }));
+      } catch {
+        if (controller.signal.aborted || reqId !== gdpRequestSeqRef.current) return;
+        setDataSourceByRegion((prev) => ({
+          ...prev,
+          [selectedRegionCode]: 'fallback',
+        }));
+        setGdpError(
+          'Live World Bank sync unavailable — displaying cached regional baseline.'
+        );
+      } finally {
+        if (!controller.signal.aborted && reqId === gdpRequestSeqRef.current) {
+          setLoadingCountries(false);
+        }
+      }
+    };
+
+    loadRegionData();
+    return () => controller.abort();
+  }, [selectedRegionCode, gdpFetchNonce]);
 
   const applyPositionFix = useCallback((pos: GeolocationPosition) => {
     const lat = pos.coords.latitude;
@@ -523,6 +720,49 @@ export default function App() {
     showToast(`Playing ${TRACKS[nextIdx].title}`);
   };
 
+  const activeRegionObj =
+    regions.find((r) => r.code === selectedRegionCode) ?? regions[0];
+  const activeRegionCountries = countriesByRegion[selectedRegionCode] ?? [];
+  const activeGdpSource = dataSourceByRegion[selectedRegionCode] ?? 'fallback';
+
+  const handleSelectRegion = useCallback((code: string) => {
+    setSelectedRegionCode(code);
+    setPinnedIso3([]);
+    setGdpError(null);
+  }, []);
+
+  const handleCycleRegion = useCallback(() => {
+    if (regions.length === 0) return;
+    const idx = regions.findIndex((r) => r.code === selectedRegionCode);
+    const next = regions[(idx + 1) % regions.length];
+    handleSelectRegion(next.code);
+    showToast(`Region · ${shortenRegionLabel(next.name)}`);
+  }, [regions, selectedRegionCode, handleSelectRegion, showToast]);
+
+  const handleTogglePinCountry = useCallback(
+    (iso3: string) => {
+      setPinnedIso3((prev) => {
+        const base =
+          prev.length > 0
+            ? prev
+            : rankCountriesByMetric(activeRegionCountries, activeMetric, 'desc')
+                .slice(0, 4)
+                .map((r) => r.country.iso3);
+        if (base.includes(iso3)) {
+          if (base.length <= 1) return base;
+          return base.filter((c) => c !== iso3);
+        }
+        return base.length >= 4 ? [...base.slice(1), iso3] : [...base, iso3];
+      });
+    },
+    [activeRegionCountries, activeMetric]
+  );
+
+  const handleRefreshGdp = useCallback(() => {
+    loadedLiveRegionsRef.current.delete(selectedRegionCode);
+    setGdpFetchNonce((n) => n + 1);
+  }, [selectedRegionCode]);
+
   const dimOpacity = computeDimOpacity(currentState.brightness, currentState.lightsOn);
   const sunGlowOpacity = computeSunGlowOpacity(
     currentState.brightness,
@@ -645,6 +885,17 @@ export default function App() {
             introAnim={introActive}
           />
 
+          {/* Floating Countries GDP Trends & Comparator HUD Widget */}
+          <GdpTrendsCard
+            region={activeRegionObj}
+            countries={activeRegionCountries}
+            activeMetric={activeMetric}
+            loading={loadingCountries}
+            introAnim={introActive}
+            onCycleRegion={handleCycleRegion}
+            onOpenComparator={() => setGdpModalOpen(true)}
+          />
+
           {/* Main floating glass Window */}
           <div
             className={`haven-window glass ${introActive ? 'intro-anim' : ''} ${
@@ -746,7 +997,7 @@ export default function App() {
                 onClick={() => setSettingsOpen(false)}
               >
                 <div
-                  className="glass-pill w-full max-w-[38rem] rounded-[2.8rem] p-[2.4rem] flex flex-col gap-[1.8rem]"
+                  className="glass-pill relative w-full max-w-[38rem] rounded-[2.8rem] p-[2.4rem] flex flex-col gap-[1.8rem]"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex items-center justify-between">
@@ -887,6 +1138,24 @@ export default function App() {
             return next;
           });
         }}
+      />
+
+      <GdpComparatorModal
+        open={gdpModalOpen}
+        regions={regions}
+        selectedRegionCode={selectedRegionCode}
+        countries={activeRegionCountries}
+        activeMetric={activeMetric}
+        pinnedIso3={pinnedIso3}
+        loadingRegions={loadingRegions}
+        loadingCountries={loadingCountries}
+        dataSource={activeGdpSource}
+        errorMessage={gdpError}
+        onClose={() => setGdpModalOpen(false)}
+        onSelectRegion={handleSelectRegion}
+        onSelectMetric={setActiveMetric}
+        onTogglePinCountry={handleTogglePinCountry}
+        onRefresh={handleRefreshGdp}
       />
 
       <Toast message={toastMsg} toastKey={toastKey} />

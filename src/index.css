@@ -43,26 +43,102 @@ body {
   background: var(--win-glass);
   backdrop-filter: blur(28px) saturate(1.35);
   -webkit-backdrop-filter: blur(28px) saturate(1.35);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, var(--rim-top, 0.36)),
+    inset 1px 0 0 rgba(255, 255, 255, var(--rim-left, 0.24)),
+    inset -1px 0 0 rgba(142, 240, 214, var(--rim-right, 0.16)),
+    inset 0 -1px 0 rgba(142, 240, 214, var(--rim-bottom, 0.14)),
     0 3rem 8rem -3rem rgba(30, 28, 20, 0.45);
+}
+
+.glass::before,
+.glass-pill::before,
+.inner-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.glass::before {
+  background:
+    radial-gradient(
+      62rem circle at var(--gx, 26%) var(--gy, 18%),
+      rgba(255, 255, 255, var(--sheen-alpha, 0.13)) 0%,
+      rgba(227, 251, 176, 0.055) 34%,
+      transparent 66%
+    ),
+    linear-gradient(
+      var(--glint-angle, 132deg),
+      rgba(255, 255, 255, var(--streak-alpha, 0.11)) 0%,
+      rgba(255, 255, 255, 0.02) 28%,
+      transparent 56%,
+      rgba(142, 240, 214, 0.06) 100%
+    );
 }
 
 .glass-pill {
   background: rgba(86, 90, 82, 0.44);
   backdrop-filter: blur(28px) saturate(1.35);
   -webkit-backdrop-filter: blur(28px) saturate(1.35);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, var(--rim-top, 0.34)),
+    inset 1px 0 0 rgba(255, 255, 255, var(--rim-left, 0.22)),
+    inset -1px 0 0 rgba(142, 240, 214, var(--rim-right, 0.15)),
+    inset 0 -1px 0 rgba(142, 240, 214, var(--rim-bottom, 0.12)),
     0 2rem 5rem -2rem rgba(20, 18, 12, 0.48);
+}
+
+.glass-pill::before {
+  background:
+    radial-gradient(
+      24rem circle at var(--card-gx, var(--gx, 24%)) var(--card-gy, var(--gy, 18%)),
+      rgba(255, 255, 255, calc(var(--sheen-alpha, 0.12) * (0.55 + var(--card-hover, 0) * 0.85))) 0%,
+      rgba(142, 240, 214, calc(0.075 * var(--card-hover, 0))) 42%,
+      transparent 72%
+    ),
+    linear-gradient(
+      var(--glint-angle, 132deg),
+      rgba(255, 255, 255, 0.11) 0%,
+      transparent 40%,
+      rgba(142, 240, 214, 0.05) 100%
+    );
 }
 
 .inner-card {
   background: var(--card-bg);
   border: 1px solid var(--card-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, calc(var(--rim-top, 0.18) * (0.7 + var(--card-hover, 0) * 0.7))),
+    inset 1px 0 0 rgba(255, 255, 255, calc(var(--rim-left, 0.12) * (0.7 + var(--card-hover, 0) * 0.7))),
+    inset -1px 0 0 rgba(142, 240, 214, calc(var(--rim-right, 0.1) * (0.6 + var(--card-hover, 0) * 0.9))),
+    inset 0 -1px 0 rgba(142, 240, 214, calc(var(--rim-bottom, 0.08) * (0.6 + var(--card-hover, 0) * 0.9)));
+}
+
+.inner-card::before {
+  opacity: calc(0.68 + var(--card-hover, 0) * 0.32);
+  transition: opacity 0.3s var(--out);
+  background:
+    radial-gradient(
+      32rem circle at var(--card-gx, 22%) var(--card-gy, 16%),
+      rgba(255, 255, 255, calc(0.08 + var(--card-hover, 0) * 0.18)) 0%,
+      rgba(227, 251, 176, calc(0.02 + var(--card-hover, 0) * 0.07)) 36%,
+      transparent 68%
+    ),
+    linear-gradient(
+      var(--glint-angle, 132deg),
+      rgba(255, 255, 255, 0.09) 0%,
+      transparent 42%,
+      rgba(142, 240, 214, calc(0.03 + var(--card-hover, 0) * 0.05)) 100%
+    );
+}
+
+.card-slot {
+  z-index: 5;
 }
 
 /* Focus ring for keyboard accessibility */
@@ -214,6 +290,20 @@ button:focus-visible,
 
 .haven-location.intro-anim {
   animation: railSlideIn 0.9s var(--out) 0.22s both;
+}
+
+.haven-gdp {
+  position: absolute;
+  left: 2.4rem;
+  top: 58.2rem;
+  width: 15.4rem;
+  height: 16.4rem;
+  border-radius: 2.8rem;
+  z-index: 30;
+}
+
+.haven-gdp.intro-anim {
+  animation: railSlideIn 0.9s var(--out) 0.28s both;
 }
 
 .haven-location-notice {
@@ -742,11 +832,47 @@ button:focus-visible,
     flex-shrink: 0;
   }
 
+  .haven-gdp {
+    order: 5;
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    height: auto;
+    min-height: 6rem;
+    border-radius: 2.2rem;
+    padding: 1rem 1.2rem;
+    flex-direction: row;
+    align-items: center;
+    gap: 1rem;
+    animation: none !important;
+  }
+
+  .haven-gdp .gdp-head {
+    flex-shrink: 0;
+  }
+
+  .haven-gdp .gdp-spark {
+    display: none;
+  }
+
+  .haven-gdp .gdp-body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .haven-gdp .gdp-cta {
+    width: auto;
+    padding: 0 1.3rem;
+    height: 3.4rem;
+    flex-shrink: 0;
+  }
+
   .haven-location-notice {
     position: relative;
     right: auto;
     bottom: auto;
-    order: 4;
+    order: 6;
     width: 100%;
     max-width: 100%;
     border-radius: 2.2rem;
@@ -762,7 +888,7 @@ button:focus-visible,
   }
 
   .haven-window {
-    order: 5;
+    order: 7;
     position: relative;
     left: auto;
     top: auto;

@@ -757,5 +757,66 @@ export function getLocationSetupSteps(
   ];
 }
 
+export interface SpecularSheenParams {
+  gxPct: number;
+  gyPct: number;
+  rimAngleDeg: number;
+  sheenAlpha: number;
+  streakAlpha: number;
+  rimAlpha: number;
+  rimTop: number;
+  rimRight: number;
+  rimBottom: number;
+  rimLeft: number;
+}
+
+/**
+ * Computes smoothed specular reflection coordinates, rim light angle, and opacities
+ * from normalized pointer coordinates (nx, ny in [-1, 1]).
+ */
+export function computeSpecularSheenParams(
+  nx: number,
+  ny: number,
+  active: boolean
+): SpecularSheenParams {
+  const cx = clamp(nx, -1, 1);
+  const cy = clamp(ny, -1, 1);
+  const gxPct = Number((50 + cx * 42).toFixed(2));
+  const gyPct = Number((50 + cy * 42).toFixed(2));
+  const rimAngleDeg = Number((132 + cx * 28 - cy * 18).toFixed(2));
+  const baseEdge = active ? 0.34 : 0.24;
+  const boost = active ? 0.26 : 0.12;
+  return {
+    gxPct,
+    gyPct,
+    rimAngleDeg,
+    sheenAlpha: active ? 0.24 : 0.12,
+    streakAlpha: active ? 0.16 : 0.09,
+    rimAlpha: active ? 0.56 : 0.34,
+    rimTop: Number(clamp(baseEdge - cy * boost, 0.1, 0.62).toFixed(3)),
+    rimBottom: Number(clamp(baseEdge + cy * boost, 0.1, 0.62).toFixed(3)),
+    rimLeft: Number(clamp(baseEdge - cx * boost, 0.1, 0.62).toFixed(3)),
+    rimRight: Number(clamp(baseEdge + cx * boost, 0.1, 0.62).toFixed(3)),
+  };
+}
+
+/**
+ * Maps pointer position inside an element rect to clamped local percentage coordinates [0, 100].
+ */
+export function computeCardLocalSheen(
+  clientX: number,
+  clientY: number,
+  rect: { left: number; top: number; width: number; height: number }
+): { xPct: number; yPct: number } {
+  const width = rect.width > 0 ? rect.width : 1;
+  const height = rect.height > 0 ? rect.height : 1;
+  const xPct = clamp(((clientX - rect.left) / width) * 100, 0, 100);
+  const yPct = clamp(((clientY - rect.top) / height) * 100, 0, 100);
+  return {
+    xPct: Number(xPct.toFixed(1)),
+    yPct: Number(yPct.toFixed(1)),
+  };
+}
+
 
 

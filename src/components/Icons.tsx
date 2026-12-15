@@ -229,5 +229,17 @@ export const LocationPinIcon: React.FC<IconProps> = ({ className = 'w-[1.8rem] h
   </svg>
 );
 
+export const GlobeTrendIcon: React.FC<IconProps> = ({ className = 'w-[1.8rem] h-[1.8rem]' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M3 17l5.5-5.5 4 3.5L20.5 7" />
+    <path d="M16 7h4.5v4.5" />
+    <path d="M3 20.5h18" />
+  </svg>
+);
 
-
+export const SortArrowsIcon: React.FC<IconProps> = ({ className = 'w-[1.5rem] h-[1.5rem]' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="m7 15 5 5 5-5" />
+    <path d="m7 9 5-5 5 5" />
+  </svg>
+);
